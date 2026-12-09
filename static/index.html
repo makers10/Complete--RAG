@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NCERT Maths RAG • Classes 1–12</title>
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+</head>
+<body>
+  <!-- PAGE 1: FULL-SCREEN ANIMATED MATH & GOLD FIBONACCI SNAIL HERO -->
+  <section id="heroPage" class="hero-page">
+    <canvas id="heroCanvas" aria-hidden="true"></canvas>
+
+    <div class="hero-overlay">
+      <div class="hero-top">
+        <div class="hero-pill">
+          <span class="pulse-dot"></span>
+          <span>NCERT Mathematics • Classes 1 to 12 • Streaming AI Tutor</span>
+        </div>
+        <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
+      </div>
+
+      <div class="hero-center">
+        <h1>
+          Explore Mathematics with
+          <span class="orange-gradient-text">Live Motion &amp; NCERT Grounding</span>
+        </h1>
+        <p class="hero-sub">
+          Watch digits <strong>0–9</strong> roll into arithmetic, factors, integration, permutations &amp; combinations,
+          perfect squares, cubes, and happy numbers—carried by our Gold Fibonacci Snail. Scroll down to ask any question.
+        </p>
+
+        <!-- Rolling 0-9 Odometer Counter -->
+        <div class="odometer-bar" id="odometerBar" aria-label="Rolling digits 0 through 9"></div>
+
+        <!-- Simultaneous Live Math Operation Showcase Cards -->
+        <div class="live-math-grid">
+          <div class="math-anim-card" id="cardArithmetic">
+            <span class="card-tag">+ − × ÷ Arithmetic</span>
+            <div class="card-expr">8 × 9 = 72</div>
+          </div>
+          <div class="math-anim-card" id="cardFactors">
+            <span class="card-tag">Factors &amp; Find x</span>
+            <div class="card-expr">36 = 2² × 3²</div>
+          </div>
+          <div class="math-anim-card" id="cardIntegration">
+            <span class="card-tag">∫ Integration</span>
+            <div class="card-expr">∫ x² dx = x³/3 + C</div>
+          </div>
+          <div class="math-anim-card" id="cardPnC">
+            <span class="card-tag">ⁿPᵣ &amp; ⁿCᵣ</span>
+            <div class="card-expr">⁵C₂ = 10 • ⁵P₂ = 20</div>
+          </div>
+          <div class="math-anim-card" id="cardSquares">
+            <span class="card-tag">Squares &amp; Cubes</span>
+            <div class="card-expr">12² = 144 • 5³ = 125</div>
+          </div>
+          <div class="math-anim-card" id="cardHappy">
+            <span class="card-tag">Happy Numbers</span>
+            <div class="card-expr">19 → 82 → 68 → 100 → 1 ✓</div>
+          </div>
+        </div>
+
+        <!-- Quick Ask from Page 1 -> auto scrolls to Page 2 -->
+        <form class="hero-quick-ask" id="heroAskForm">
+          <select id="heroClassSelect" aria-label="Choose Class">
+            <option value="">All Classes (1–12)</option>
+            <option value="6">Class 6</option>
+            <option value="7">Class 7</option>
+            <option value="8">Class 8</option>
+            <option value="9">Class 9</option>
+            <option value="10">Class 10</option>
+            <option value="11">Class 11</option>
+            <option value="12">Class 12</option>
+          </select>
+          <input
+            type="text"
+            id="heroQuestionInput"
+            placeholder="Ask anything: Bayes' Theorem, Plot y = x^2 - 4, Integration, Factorisation..."
+          />
+          <button type="submit" class="orange-cta-btn">Ask &amp; Scroll ↓</button>
+        </form>
+      </div>
+
+      <div class="hero-bottom">
+        <button id="scrollDownBtn" class="scroll-down-btn" type="button">
+          <span>Scroll Down to NCERT Maths Tutor</span>
+          <span class="bounce-arrow">↓</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 2: NCERT MATHS RAG WORKSPACE -->
+  <section id="ragPage" class="rag-page">
+    <canvas id="ragBgCanvas" aria-hidden="true"></canvas>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-badge">∑</div>
+          <div>
+            <h2>NCERT Maths RAG</h2>
+            <p>Classes 1–12 • Hybrid Search</p>
+          </div>
+        </div>
+
+        <div class="status-pill" id="indexStatus">
+          <span class="dot"></span>
+          <span id="statusText">Checking index...</span>
+        </div>
+
+        <div class="control-group">
+          <label for="classSelect">Target Class</label>
+          <select id="classSelect">
+            <option value="" selected>All Classes (1–12)</option>
+            <option value="1">Class 1 — Joyful Mathematics</option>
+            <option value="2">Class 2 — Joyful Mathematics</option>
+            <option value="3">Class 3 — Maths Mela</option>
+            <option value="4">Class 4 — Maths Mela</option>
+            <option value="5">Class 5 — Maths Mela</option>
+            <option value="6">Class 6 — Ganita Prakash</option>
+            <option value="7">Class 7 — Ganita Prakash</option>
+            <option value="8">Class 8 — Ganita Prakash</option>
+            <option value="9">Class 9 — Mathematics</option>
+            <option value="10">Class 10 — Mathematics</option>
+            <option value="11">Class 11 — Mathematics</option>
+            <option value="12">Class 12 — Mathematics</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="tutorModeSelect">Tutor Mode</label>
+          <select id="tutorModeSelect">
+            <option value="simple" selected>Explain Simply (Intuition + Formula)</option>
+            <option value="step_by_step">Solve Step-by-Step</option>
+            <option value="hint">Hint Only (Guide Me)</option>
+            <option value="quiz">Practice Quiz (5 MCQs)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="modeSelect">Class Filter Mode</label>
+          <select id="modeSelect">
+            <option value="exact" selected>Exact Class (Smart Cross-Class Fallback)</option>
+            <option value="upto">Up to Selected Class</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="modelSelect">OpenRouter Model</label>
+          <select id="modelSelect">
+            <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free" selected>nvidia/nemotron-3-nano-30b (Fast Free)</option>
+            <option value="nvidia/nemotron-3-ultra-550b-a55b:free">nvidia/nemotron-3-ultra-550b (Free)</option>
+            <option value="google/gemma-4-26b-a4b-it:free">google/gemma-4-26b-a4b-it:free</option>
+            <option value="google/gemma-4-31b-it:free">google/gemma-4-31b-it:free</option>
+            <option value="openrouter/free">openrouter/free (Auto Router)</option>
+            <option value="openai/gpt-4o-mini">openai/gpt-4o-mini (Requires Credits)</option>
+            <option value="google/gemini-2.0-flash-001">google/gemini-2.0-flash-001 (Requires Credits)</option>
+            <option value="deepseek/deepseek-chat">deepseek/deepseek-chat (Requires Credits)</option>
+          </select>
+        </div>
+
+        <div class="control-group checkbox-row">
+          <input type="checkbox" id="includeAnswers" checked />
+          <label for="includeAnswers">Include NCERT Answer Keys</label>
+        </div>
+
+        <div class="quick-prompts">
+          <div class="section-label">Try Sample Questions</div>
+          <button class="prompt-chip" data-class="12" data-mode="simple" data-q="Explain Bayes' Theorem in an easy way with statement, formula, and a step-by-step example.">
+            Class 12 • Bayes' Theorem (Easy Way)
+          </button>
+          <button class="prompt-chip" data-class="10" data-mode="simple" data-q="State and explain the Basic Proportionality Theorem (Theorem 6.1) with an example.">
+            Class 10 • Basic Proportionality Theorem
+          </button>
+          <button class="prompt-chip" data-class="10" data-mode="step_by_step" data-q="Explain quadratic polynomials and plot y = x^2 - 4 to find its zeroes.">
+            Class 10 • Quadratic Plot (y = x² - 4)
+          </button>
+          <button class="prompt-chip" data-class="11" data-mode="quiz" data-q="Permutations and Combinations">
+            Class 11 • 5-MCQ Quiz (P &amp; C)
+          </button>
+        </div>
+
+        <div class="cache-pill" id="cacheStatusRow">
+          <span id="cacheText">Cache: 0 / 500 (Auto-LRU)</span>
+          <button id="clearCacheBtn" class="mini-link-btn" type="button" title="Clear local answer cache">Purge</button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="scrollUpBtn" class="ghost-btn" type="button">↑ Snail Hero</button>
+          <button id="clearChatBtn" class="ghost-btn" type="button">Clear Chat</button>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <header class="topbar">
+          <div class="ticker-wrap">
+            <span class="ticker-badge">LIVE MATH</span>
+            <div class="ticker-items" id="liveTicker"></div>
+          </div>
+          <div class="digit-strip" id="digitStrip" aria-label="Animated digits 0 through 9">
+            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span>
+            <span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+          </div>
+        </header>
+
+        <section class="chat-feed" id="chatFeed">
+          <div class="welcome-card">
+            <h3>Ask any NCERT Mathematics question (Classes 1–12)</h3>
+            <p>
+              <strong>Live token streaming</strong> • <strong>Follow-up memory</strong> •
+              <strong>4 Tutor Modes</strong> • <strong>Interactive Graph Plotter</strong> •
+              <strong>Original NCERT PDF Page Viewer</strong>.
+            </p>
+          </div>
+        </section>
+
+        <form class="composer" id="askForm">
+          <textarea
+            id="questionInput"
+            rows="3"
+            placeholder="Ask a theorem, follow-up ('explain step 2 simpler'), plot y = x^2 - 4, or NCERT Ex 8.3..."
+            required
+          ></textarea>
+          <button type="submit" id="sendBtn">
+            <span>Solve</span>
+            <span class="arrow">→</span>
+          </button>
+        </form>
+      </main>
+    </div>
+  </section>
+
+  <!-- PDF PAGE PREVIEW MODAL -->
+  <div id="pdfModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+    <div class="pdf-modal-box">
+      <div class="pdf-modal-head">
+        <span id="pdfModalTitle">NCERT Textbook Page</span>
+        <button id="closePdfModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <iframe id="pdfFrame" title="NCERT PDF Page Preview"></iframe>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=6"></script>
+</body>
+</html>

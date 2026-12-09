@@ -1,0 +1,198 @@
+"""Automated tests for NCERT Maths RAG pipeline, cache eviction, streaming, and FastAPI."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+from typing import Iterator, Sequence
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+import app as web_app
+from src.cache import AnswerCache
+from src.chunker import build_chunks
+from src.config import Settings
+from src.indexer import build_hybrid_index
+from src.ingest import PageRecord, clean_page_text, parse_ncert_filename
+from src.rag import MathsRAGPipeline
+from src.retriever import HybridRetriever, clean_chapter_title, normalize_math_query
+
+
+class HashEmbedder:
+    """Fast deterministic local embedder for unit tests (no model download needed)."""
+
+    def __init__(self, dim: int = 32) -> None:
+        self.dim = dim
+
+    def encode(self, texts: Sequence[str], batch_size: int = 64) -> np.ndarray:
+        vecs = np.zeros((len(texts), self.dim), dtype=np.float32)
+        for row, text in enumerate(texts):
+            for tok in text.lower().split():
+                idx = hash(tok) % self.dim
+                vecs[row, idx] += 1.0
+            norm = np.linalg.norm(vecs[row])
+            if norm > 0:
+                vecs[row] /= norm
+        return vecs
+
+
+class FakeCompleter:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, messages: list[dict[str, str]], model: str, temperature: float) -> str:
+        self.calls += 1
+        user_msg = messages[-1]["content"]
+        assert "NCERT Textbook Excerpts" in user_msg
+        return (
+            "Pythagoras theorem states $a^2 + b^2 = c^2$ in a right triangle. "
+            "This is a foundational result in geometry [Class 10 | Chapter 6: Triangles | Page 12]."
+        )
+
+    def stream(self, messages: list[dict[str, str]], model: str, temperature: float) -> Iterator[str]:
+        self.calls += 1
+        for tok in ["Pythagoras theorem ", "states $a^2 + b^2 = c^2$ ", "with clear geometry steps and [Class 10 | Chapter 6: Triangles | Page 12]."]:
+            yield tok
+
+
+def test_parse_ncert_filename_classes_1_to_12():
+    m1 = parse_ncert_filename(Path("aejm101.pdf"))
+    assert m1.class_num == 1 and m1.chapter_num == 1 and m1.doc_type == "chapter"
+
+    m7 = parse_ncert_filename(Path("gegp205.pdf"))
+    assert m7.class_num == 7 and m7.part == 2 and m7.chapter_num == 5 and m7.doc_type == "chapter"
+
+    m10_ans = parse_ncert_filename(Path("jemh1an.pdf"))
+    assert m10_ans.class_num == 10 and m10_ans.doc_type == "answers"
+
+    m12_ps = parse_ncert_filename(Path("lemh2ps.pdf"))
+    assert m12_ps.class_num == 12 and m12_ps.part == 2 and m12_ps.doc_type == "prelims"
+
+
+def test_clean_page_text_and_query_normalization():
+    raw = "Reprint 2025-26\nMATHEMATICS\n23\nLet x^2 + 5x + 6 = 0.\nRationalised 2023-24\n"
+    cleaned = clean_page_text(raw)
+    assert "Reprint" not in cleaned
+    assert "Rationalised" not in cleaned
+    assert "x^2 + 5x + 6 = 0" in cleaned
+    assert clean_chapter_title("Chapter 6: TRIANGLES 73") == "Chapter 6: Triangles"
+    assert "Exercise 8.3" in normalize_math_query("Solve Ex 8.3 Q4")
+
+
+def test_cache_lru_eviction_and_ttl(tmp_path: Path):
+    cache = AnswerCache(tmp_path / "cache.db", max_entries=2, ttl_seconds=2)
+    cache.set("k1", "q1", "a1", [], "m", None, "simple")
+    time.sleep(0.02)
+    cache.set("k2", "q2", "a2", [], "m", None, "simple")
+    # Access k1 so k2 becomes least-recently-used
+    assert cache.get("k1") is not None
+    time.sleep(0.02)
+    cache.set("k3", "q3", "a3", [], "m", None, "simple")
+
+    stats = cache.stats()
+    assert stats.entries == 2
+    assert cache.get("k2") is None  # LRU evicted
+    assert cache.get("k1") is not None
+    assert cache.get("k3") is not None
+
+    # Test TTL expiration
+    time.sleep(2.1)
+    assert cache.get("k1") is None
+
+
+def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
+    pdf_file = tmp_path / "jemh106.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n%test\n")
+
+    pages = [
+        PageRecord(
+            doc_id="c10_p1_jemh106_pg7",
+            file_path=str(pdf_file),
+            file_name="jemh106.pdf",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=6,
+            chapter_title="Chapter 6: TRIANGLES 73",
+            page_num=7,
+            text="This is due to the following theorem (known as the Basic Proportionality Theorem):",
+        ),
+        PageRecord(
+            doc_id="c10_p1_jemh106_pg8",
+            file_path=str(pdf_file),
+            file_name="jemh106.pdf",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=6,
+            chapter_title="Chapter 6: TRIANGLES 73",
+            page_num=8,
+            text="Theorem 6.1: If a line is drawn parallel to one side of a triangle to intersect the other two sides...",
+        ),
+    ]
+
+    data_dir = tmp_path / "data"
+    index_dir = tmp_path / "index"
+    chunks = build_chunks(pages, output_dir=data_dir)
+    embedder = HashEmbedder()
+    build_hybrid_index(chunks, index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder)
+
+    retriever = HybridRetriever(index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder)
+    hits = retriever.retrieve("Basic Proportionality Theorem", top_k=2, class_num=10)
+    assert hits[0].chapter_title == "Chapter 6: Triangles"
+    assert "Continued on Page 8" in hits[0].text or "Theorem 6.1" in hits[0].text
+
+    completer = FakeCompleter()
+    settings = Settings(
+        openrouter_api_key="test-key",
+        openrouter_model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        ncert_data_dir=tmp_path,
+        embedding_model="hash-test",
+        index_dir=index_dir,
+        processed_dir=data_dir,
+        top_k=3,
+        cache_db_path=data_dir / "answer_cache.db",
+    )
+    rag = MathsRAGPipeline(settings=settings, retriever=retriever, completer=completer)
+
+    # First call hits completer, second hits cache
+    res1 = rag.ask("Basic Proportionality Theorem", class_num=10, tutor_mode="hint")
+    assert not res1.cached and completer.calls == 1
+    res2 = rag.ask("Basic Proportionality Theorem", class_num=10, tutor_mode="hint")
+    assert res2.cached and completer.calls == 1
+
+    # Multi-turn follow-up bypasses single-turn cache
+    res3 = rag.ask(
+        "Give a simpler step",
+        class_num=10,
+        tutor_mode="simple",
+        history=[{"role": "user", "content": "Basic Proportionality Theorem"}],
+    )
+    assert not res3.cached and completer.calls == 2
+
+    # Wire FastAPI state
+    web_app.state.settings = settings
+    web_app.state.retriever = retriever
+    web_app.state.rag = rag
+    web_app.state.pdf_map = {"jemh106.pdf": pdf_file}
+
+    client = TestClient(web_app.app)
+    assert client.get("/").status_code == 200
+    assert client.get("/api/health").json()["cache"]["entries"] >= 1
+    assert client.get("/api/cache/stats").status_code == 200
+    assert client.get("/api/pdf/jemh106.pdf").status_code == 200
+    assert client.get("/api/pdf/..%2Fsecret.pdf").status_code in {400, 404}
+
+    stream_res = client.post(
+        "/api/ask/stream",
+        json={"question": "Basic Proportionality Theorem", "class_num": 10, "tutor_mode": "quiz"},
+    )
+    assert stream_res.status_code == 200
+    assert '"event": "sources"' in stream_res.text
+    assert '"event": "done"' in stream_res.text
+
+    assert client.delete("/api/cache").status_code == 200
