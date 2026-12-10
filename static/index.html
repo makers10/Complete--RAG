@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NCERT Maths RAG • Classes 1–12</title>
-  <link rel="stylesheet" href="/static/styles.css?v=10" />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -245,6 +245,7 @@
 
         <div id="imagePreviewBar" class="image-preview-bar hidden">
           <img id="imagePreviewThumb" src="" alt="Attached math problem preview" />
+          <div id="attachDocBadge" class="attach-doc-badge hidden">PDF</div>
           <div class="image-preview-info">
             <span id="imagePreviewName">problem.png</span>
             <small id="imageOcrStatus">Extracting text...</small>
@@ -253,17 +254,22 @@
         </div>
 
         <form class="composer" id="askForm">
-          <div class="composer-tools">
-            <input type="file" id="imageSolverInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden />
-            <button type="button" id="imageAttachBtn" class="tool-icon-btn" title="Upload or Ctrl+V paste photo of a math/science problem">📷 Photo</button>
-            <button type="button" id="voiceMicBtn" class="tool-icon-btn" title="Speak your question via microphone">🎤 Voice</button>
-          </div>
+          <input type="file" id="composerAttachInput" accept="image/png,image/jpeg,image/webp,image/bmp,.pdf,.txt,.md" hidden />
+          <button type="button" id="composerPlusBtn" class="composer-icon-btn composer-plus-btn" title="Add image or PDF" aria-label="Add image or PDF">+</button>
           <textarea
             id="questionInput"
             rows="3"
-            placeholder="Ask, paste screenshot (Ctrl+V), or click Voice — e.g. Quadratic Formula, NCERT Ex 8.3..."
+            placeholder="Ask anything, paste screenshot (Ctrl+V), or drop photo/PDF..."
             required
           ></textarea>
+          <button type="button" id="voiceMicBtn" class="composer-icon-btn composer-mic-btn" title="Speak question" aria-label="Voice input">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2" width="6" height="11" rx="3"></rect>
+              <path d="M5 10a7 7 0 0 0 14 0"></path>
+              <line x1="12" y1="17" x2="12" y2="22"></line>
+              <line x1="8" y1="22" x2="16" y2="22"></line>
+            </svg>
+          </button>
           <button type="submit" id="sendBtn">
             <span>Solve</span>
             <span class="arrow">→</span>
@@ -418,6 +424,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=10"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>

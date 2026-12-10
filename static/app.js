@@ -1229,7 +1229,8 @@
       rec.onstart = () => {
         activeRecognition = rec;
         voiceMicBtn.classList.add("listening");
-        voiceMicBtn.textContent = "⏹ Listening";
+        voiceMicBtn.setAttribute("aria-pressed", "true");
+        voiceMicBtn.title = "Listening... click to stop";
       };
       rec.onresult = (event) => {
         const transcript = Array.from(event.results)
@@ -1240,12 +1241,14 @@
       };
       rec.onerror = () => {
         voiceMicBtn.classList.remove("listening");
-        voiceMicBtn.textContent = "🎤 Voice";
+        voiceMicBtn.setAttribute("aria-pressed", "false");
+        voiceMicBtn.title = "Speak question";
         activeRecognition = null;
       };
       rec.onend = () => {
         voiceMicBtn.classList.remove("listening");
-        voiceMicBtn.textContent = "🎤 Voice";
+        voiceMicBtn.setAttribute("aria-pressed", "false");
+        voiceMicBtn.title = "Speak question";
         activeRecognition = null;
         questionInput.focus();
       };
@@ -1253,25 +1256,71 @@
     });
   }
 
-  // ==================== #3 PHOTO / SCREENSHOT MATH SOLVER ====================
-  const imageAttachBtn = document.getElementById("imageAttachBtn");
-  const imageSolverInput = document.getElementById("imageSolverInput");
+  // ==================== #3 UNIFIED + ATTACH (PHOTO OCR OR PDF UPLOAD) ====================
+  const composerPlusBtn = document.getElementById("composerPlusBtn");
+  const composerAttachInput = document.getElementById("composerAttachInput");
   const imagePreviewBar = document.getElementById("imagePreviewBar");
   const imagePreviewThumb = document.getElementById("imagePreviewThumb");
+  const attachDocBadge = document.getElementById("attachDocBadge");
   const imagePreviewName = document.getElementById("imagePreviewName");
   const imageOcrStatus = document.getElementById("imageOcrStatus");
   const clearImageBtn = document.getElementById("clearImageBtn");
 
-  function clearAttachedImage() {
+  function clearAttachedFile() {
     if (imagePreviewBar) imagePreviewBar.classList.add("hidden");
-    if (imagePreviewThumb) imagePreviewThumb.src = "";
-    if (imageSolverInput) imageSolverInput.value = "";
+    if (imagePreviewThumb) {
+      imagePreviewThumb.src = "";
+      imagePreviewThumb.classList.remove("hidden");
+    }
+    if (attachDocBadge) attachDocBadge.classList.add("hidden");
+    if (composerAttachInput) composerAttachInput.value = "";
+  }
+
+  async function uploadQuickPdf(file) {
+    if (!file) return;
+    const targetSubject = subjectSelect.value === "science" ? "science" : "notes";
+    const targetClass = classSelect.value || "10";
+    if (imagePreviewBar) {
+      if (imagePreviewThumb) imagePreviewThumb.classList.add("hidden");
+      if (attachDocBadge) {
+        attachDocBadge.textContent = (file.name.split(".").pop() || "PDF").toUpperCase().slice(0, 4);
+        attachDocBadge.classList.remove("hidden");
+      }
+      imagePreviewName.textContent = file.name;
+      imageOcrStatus.textContent = `Indexing into '${targetSubject}' (Class ${targetClass})...`;
+      imagePreviewBar.classList.remove("hidden");
+    }
+
+    const fd = new FormData();
+    fd.append("subject", targetSubject);
+    fd.append("class_num", targetClass);
+    fd.append("files", file);
+
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        imageOcrStatus.textContent = data.detail || "Upload failed.";
+        return;
+      }
+      subjectSelect.value = data.subject;
+      chatHistory = [];
+      await loadHealth();
+      imageOcrStatus.textContent = `✓ Indexed into '${data.subject}' (${data.total_chunks} chunks)! Ask about it below.`;
+      questionInput.focus();
+    } catch (_) {
+      imageOcrStatus.textContent = "Network error indexing file.";
+    }
   }
 
   async function processProblemImage(file) {
     if (!file) return;
     if (imagePreviewBar) {
-      imagePreviewThumb.src = URL.createObjectURL(file);
+      if (attachDocBadge) attachDocBadge.classList.add("hidden");
+      if (imagePreviewThumb) {
+        imagePreviewThumb.src = URL.createObjectURL(file);
+        imagePreviewThumb.classList.remove("hidden");
+      }
       imagePreviewName.textContent = file.name || "pasted_problem.png";
       imageOcrStatus.textContent = "Running RapidOCR + Vision extraction...";
       imagePreviewBar.classList.remove("hidden");
@@ -1299,15 +1348,25 @@
     }
   }
 
-  if (imageAttachBtn && imageSolverInput) {
-    imageAttachBtn.addEventListener("click", () => imageSolverInput.click());
-    imageSolverInput.addEventListener("change", () => {
-      if (imageSolverInput.files && imageSolverInput.files[0]) {
-        processProblemImage(imageSolverInput.files[0]);
+  function handleComposerFile(file) {
+    if (!file) return;
+    const lower = (file.name || "").toLowerCase();
+    if (file.type?.startsWith("image/") || /\.(png|jpe?g|webp|bmp)$/.test(lower)) {
+      processProblemImage(file);
+    } else if (/\.(pdf|txt|md)$/.test(lower)) {
+      uploadQuickPdf(file);
+    }
+  }
+
+  if (composerPlusBtn && composerAttachInput) {
+    composerPlusBtn.addEventListener("click", () => composerAttachInput.click());
+    composerAttachInput.addEventListener("change", () => {
+      if (composerAttachInput.files && composerAttachInput.files[0]) {
+        handleComposerFile(composerAttachInput.files[0]);
       }
     });
   }
-  if (clearImageBtn) clearImageBtn.addEventListener("click", clearAttachedImage);
+  if (clearImageBtn) clearImageBtn.addEventListener("click", clearAttachedFile);
 
   questionInput.addEventListener("paste", (e) => {
     const items = e.clipboardData?.items || [];
@@ -1332,9 +1391,7 @@
     e.preventDefault();
     askForm.classList.remove("drag-over");
     const file = e.dataTransfer?.files?.[0];
-    if (file && file.type.startsWith("image/")) {
-      processProblemImage(file);
-    }
+    if (file) handleComposerFile(file);
   });
 
   // ==================== #4 INTERACTIVE CLICKABLE TIMED QUIZ SIMULATOR ====================
