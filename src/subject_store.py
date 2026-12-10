@@ -17,7 +17,7 @@ from src.config import Settings
 from src.indexer import SentenceTransformerEmbedder, TextEmbedder, build_hybrid_index
 from src.ingest import PageRecord, clean_page_text, extract_pdf_pages
 from src.rag import ChatCompleter, MathsRAGPipeline
-from src.retriever import HybridRetriever, clean_chapter_title
+from src.retriever import CrossEncoderReranker, HybridRetriever, Reranker, clean_chapter_title
 
 ALLOWED_SUBJECTS = ("mathematics", "science", "notes")
 ALLOWED_UPLOAD_EXTS = {".pdf", ".txt", ".md"}
@@ -39,9 +39,11 @@ class SubjectStore:
         embedder: TextEmbedder | None = None,
         completer: ChatCompleter | None = None,
         cache: AnswerCache | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
         self.settings = settings
         self._embedder = embedder
+        self._reranker = reranker
         self._completer = completer
         self._cache = cache or AnswerCache(
             db_path=settings.cache_db_path,
@@ -97,10 +99,16 @@ class SubjectStore:
             self.rags.pop(subject, None)
             return False
 
+        if self._reranker is None and self.settings.enable_reranker and isinstance(self.get_embedder(), SentenceTransformerEmbedder):
+            self._reranker = CrossEncoderReranker(self.settings.reranker_model)
+
         retriever = HybridRetriever(
             index_dir=idx_dir,
             embedding_model_name=self.settings.embedding_model,
             embedder=self.get_embedder(),
+            reranker=self._reranker,
+            enable_reranker=self.settings.enable_reranker,
+            reranker_model_name=self.settings.reranker_model,
         )
         # Share the loaded embedder instance across subjects
         self._embedder = retriever.embedder
@@ -156,8 +164,17 @@ class SubjectStore:
             )
             entry["chapters"].append(
                 {
-                    "chapter_num": b.get("chapter_num"),
-                    "chapter_title": clean_chapter_title(b.get("chapter_title", "")),
+                    "chapter_num": (
+                        int(b["chapter_num"]) + 6
+                        if key == 12 and int(b.get("part", 1)) == 2 and b.get("chapter_num")
+                        else b.get("chapter_num")
+                    ),
+                    "chapter_title": clean_chapter_title(
+                        b.get("chapter_title", ""),
+                        class_num=key,
+                        part=int(b.get("part", 1)),
+                        chapter_num=b.get("chapter_num"),
+                    ),
                     "doc_type": b.get("doc_type", "chapter"),
                     "pages": b.get("indexed_pages", 0),
                     "file_name": b.get("file_name", ""),

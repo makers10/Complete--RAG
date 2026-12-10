@@ -78,6 +78,9 @@ def test_clean_page_text_and_query_normalization():
     assert "Rationalised" not in cleaned
     assert "x^2 + 5x + 6 = 0" in cleaned
     assert clean_chapter_title("Chapter 6: TRIANGLES 73") == "Chapter 6: Triangles"
+    assert clean_chapter_title("Chapter 7: PROBABILITY", class_num=12, part=2, chapter_num=7) == "Chapter 13: Probability"
+    assert clean_chapter_title("Chapter 1: LARGE NUMBERS1", class_num=7, part=1, chapter_num=1) == "Chapter 1: Large Numbers"
+    assert clean_chapter_title("Chapter 1: GEOMETRIC1", class_num=7, part=2, chapter_num=1) == "Part 2 • Chapter 1: Geometric"
     assert "Exercise 8.3" in normalize_math_query("Solve Ex 8.3 Q4")
     glyphs = "In \uf044ABC, 3 \uf02b 2 = 5, \uf03d, \uf071, \uf0d0ABC, \uf0e6x\uf0f6"
     normed = normalize_math_glyphs(glyphs)
@@ -148,6 +151,19 @@ def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
     hits = retriever.retrieve("Basic Proportionality Theorem", top_k=2, class_num=10)
     assert hits[0].chapter_title == "Chapter 6: Triangles"
     assert "Continued on Page 8" in hits[0].text or "Theorem 6.1" in hits[0].text
+
+    class BoostSecondReranker:
+        def score(self, query: str, passages: Sequence[str]) -> list[float]:
+            return [0.1 if i == 0 else 0.99 for i in range(len(passages))]
+
+    reranked_ret = HybridRetriever(
+        index_dir=index_dir,
+        embedding_model_name="hash-test",
+        embedder=embedder,
+        reranker=BoostSecondReranker(),
+    )
+    rr_hits = reranked_ret.retrieve("Basic Proportionality Theorem", top_k=2, class_num=10)
+    assert rr_hits[0].page_num == 8
 
     completer = FakeCompleter()
     settings = Settings(

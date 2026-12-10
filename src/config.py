@@ -28,6 +28,8 @@ class Settings:
     cache_max_bytes: int = 25 * 1024 * 1024
     indexes_dir: Path = PROJECT_ROOT / "indexes"
     uploads_dir: Path = PROJECT_ROOT / "uploads"
+    reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    enable_reranker: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -50,6 +52,8 @@ class Settings:
             cache_max_bytes=int(os.getenv("CACHE_MAX_MB", "25")) * 1024 * 1024,
             indexes_dir=Path(os.getenv("INDEXES_DIR", str(PROJECT_ROOT / "indexes"))),
             uploads_dir=Path(os.getenv("UPLOADS_DIR", str(PROJECT_ROOT / "uploads"))),
+            reranker_model=os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2").strip(),
+            enable_reranker=os.getenv("ENABLE_RERANKER", "true").strip().lower() in {"1", "true", "yes"},
         )
 
 

@@ -248,11 +248,18 @@ def extract_chapter_title(first_page_text: str, meta: PdfMetadata) -> str:
 
     if candidates:
         title = re.sub(r"\s+\d{1,4}$", "", candidates[0]).strip()
+        title = re.sub(r"(?<=[A-Za-z])\d{1,3}$", "", title).strip()
         if title.isupper():
             title = title.title()
         # Avoid grabbing a full sentence
         if len(title.split()) <= 10:
-            return f"Chapter {meta.chapter_num}: {title}" if meta.chapter_num else title
+            ch_num = meta.chapter_num
+            if ch_num is not None and meta.class_num == 12 and meta.part == 2:
+                ch_num = ch_num + 6
+            base = f"Chapter {ch_num}: {title}" if ch_num else title
+            if meta.part == 2 and meta.class_num in {7, 8, 9}:
+                return f"Part 2 • {base}"
+            return base
     return meta.chapter_label
 
 
