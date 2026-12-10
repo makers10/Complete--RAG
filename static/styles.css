@@ -1080,3 +1080,89 @@ html, body {
   border: none;
   background: #18181b;
 }
+
+/* ==================== ACTION GRID, SYLLABUS TREE & UPLOAD MODAL ==================== */
+.action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.modal-medium {
+  width: min(820px, 94vw);
+  height: min(82vh, 760px);
+}
+
+.modal-small {
+  width: min(520px, 94vw);
+  height: auto;
+  max-height: 85vh;
+}
+
+.modal-body-scroll {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.syllabus-class {
+  background: #09090b;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+
+.syllabus-class summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #fecaca;
+  font-size: 0.92rem;
+}
+
+.syllabus-chapters {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.syllabus-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(24, 18, 20, 0.85);
+  font-size: 0.82rem;
+}
+
+.syllabus-btns {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.upload-form {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.upload-form input[type="file"] {
+  background: #070709;
+  color: var(--text-main);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 0.85rem;
+}
+
+.upload-status {
+  font-size: 0.82rem;
+  color: #fca5a5;
+  min-height: 18px;
+}

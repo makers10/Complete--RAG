@@ -46,6 +46,67 @@ NOISE_LINE_PATTERNS = [
     re.compile(r"^\s*\d{1,4}\s*$"),
 ]
 
+# Private-Use Area (PUA) glyph mappings observed in NCERT PDF Symbol/MT-Extra fonts
+MATH_GLYPH_MAP = str.maketrans(
+    {
+        "\uf020": " ",
+        "\uf02b": "+",
+        "\uf02c": ",",
+        "\uf02d": "-",
+        "\uf02e": ".",
+        "\uf02f": "/",
+        "\uf03d": "=",
+        "\uf044": "Δ",
+        "\uf070": "π",
+        "\uf071": "θ",
+        "\uf0a2": "′",
+        "\uf0a3": "≤",
+        "\uf0b0": "°",
+        "\uf0b1": "±",
+        "\uf0b3": "≥",
+        "\uf0b4": "×",
+        "\uf0b8": "÷",
+        "\uf0b9": "≠",
+        "\uf0bb": "≈",
+        "\uf0d0": "∠",
+        "\uf0d6": "√",
+        "\uf0e6": "(",
+        "\uf0e7": "",
+        "\uf0e8": "(",
+        "\uf0f6": ")",
+        "\uf0f7": "",
+        "\uf0f8": ")",
+        "\uf8eb": "(",
+        "\uf8ec": "",
+        "\uf8ed": "(",
+        "\uf8ee": "[",
+        "\uf8ef": "",
+        "\uf8f0": "[",
+        "\uf8f6": ")",
+        "\uf8f7": "",
+        "\uf8f8": ")",
+        "\uf8f9": "]",
+        "\uf8fa": "",
+        "\uf8fb": "]",
+    }
+)
+PUA_LEFTOVER_RE = re.compile(r"[\ue000-\uf8ff]")
+
+
+def normalize_math_glyphs(text: str) -> str:
+    """Convert NCERT Symbol/MT-Extra private-use font glyphs into clean Unicode math symbols."""
+    if not text:
+        return ""
+    translated = text.translate(MATH_GLYPH_MAP)
+    # Map any remaining Symbol-encoded Latin capitals (0xF041..0xF05A, excluding 0xF044=Δ)
+    translated = re.sub(
+        r"[\uf041-\uf05a]",
+        lambda m: chr(ord(m.group(0)) - 0xF000),
+        translated,
+    )
+    translated = PUA_LEFTOVER_RE.sub("", translated)
+    return re.sub(r"[ \t]{2,}", " ", translated)
+
 
 @dataclass(frozen=True)
 class PdfMetadata:
@@ -142,6 +203,7 @@ def clean_page_text(raw_text: str) -> str:
 
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\u00a0", " ").replace("\u200b", "")
+    text = normalize_math_glyphs(text)
 
     cleaned_lines: list[str] = []
     for line in text.split("\n"):

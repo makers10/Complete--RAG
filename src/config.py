@@ -26,6 +26,8 @@ class Settings:
     cache_max_entries: int = 500
     cache_ttl_seconds: int = 30 * 24 * 3600
     cache_max_bytes: int = 25 * 1024 * 1024
+    indexes_dir: Path = PROJECT_ROOT / "indexes"
+    uploads_dir: Path = PROJECT_ROOT / "uploads"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -46,6 +48,8 @@ class Settings:
             cache_max_entries=int(os.getenv("CACHE_MAX_ENTRIES", "500")),
             cache_ttl_seconds=int(os.getenv("CACHE_TTL_DAYS", "30")) * 24 * 3600,
             cache_max_bytes=int(os.getenv("CACHE_MAX_MB", "25")) * 1024 * 1024,
+            indexes_dir=Path(os.getenv("INDEXES_DIR", str(PROJECT_ROOT / "indexes"))),
+            uploads_dir=Path(os.getenv("UPLOADS_DIR", str(PROJECT_ROOT / "uploads"))),
         )
 
 

@@ -13,6 +13,7 @@ import faiss
 import numpy as np
 
 from src.indexer import SentenceTransformerEmbedder, TextEmbedder, tokenize_for_bm25
+from src.ingest import normalize_math_glyphs
 
 EXACT_REF_RE = re.compile(r"\b(?:exercise|theorem|example)\s+\d+(?:\.\d+)?\b", re.IGNORECASE)
 EX_SHORTHAND_RE = re.compile(r"\bex\.?\s*(\d+(?:\.\d+)?)\b", re.IGNORECASE)
@@ -288,6 +289,7 @@ class HybridRetriever:
             seen_signatures.add(sig)
 
             final_text = self._stitch_next_page(meta, meta["text"]) if len(results) < 2 else meta["text"]
+            final_text = normalize_math_glyphs(final_text)
 
             results.append(
                 RetrievedChunk(

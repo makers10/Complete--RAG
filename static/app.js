@@ -547,6 +547,7 @@
   const askForm = document.getElementById("askForm");
   const questionInput = document.getElementById("questionInput");
   const sendBtn = document.getElementById("sendBtn");
+  const subjectSelect = document.getElementById("subjectSelect");
   const classSelect = document.getElementById("classSelect");
   const tutorModeSelect = document.getElementById("tutorModeSelect");
   const modeSelect = document.getElementById("modeSelect");
@@ -557,6 +558,10 @@
   const cacheText = document.getElementById("cacheText");
   const clearCacheBtn = document.getElementById("clearCacheBtn");
   const clearChatBtn = document.getElementById("clearChatBtn");
+  const openSyllabusBtn = document.getElementById("openSyllabusBtn");
+  const openUploadBtn = document.getElementById("openUploadBtn");
+  const exportMdBtn = document.getElementById("exportMdBtn");
+  const exportPdfBtn = document.getElementById("exportPdfBtn");
 
   const heroAskForm = document.getElementById("heroAskForm");
   const heroClassSelect = document.getElementById("heroClassSelect");
@@ -567,7 +572,22 @@
   const pdfFrame = document.getElementById("pdfFrame");
   const closePdfModal = document.getElementById("closePdfModal");
 
+  const syllabusModal = document.getElementById("syllabusModal");
+  const syllabusModalTitle = document.getElementById("syllabusModalTitle");
+  const syllabusList = document.getElementById("syllabusList");
+  const closeSyllabusModal = document.getElementById("closeSyllabusModal");
+
+  const uploadModal = document.getElementById("uploadModal");
+  const closeUploadModal = document.getElementById("closeUploadModal");
+  const uploadForm = document.getElementById("uploadForm");
+  const uploadSubject = document.getElementById("uploadSubject");
+  const uploadClass = document.getElementById("uploadClass");
+  const uploadFiles = document.getElementById("uploadFiles");
+  const uploadStatus = document.getElementById("uploadStatus");
+  const uploadSubmitBtn = document.getElementById("uploadSubmitBtn");
+
   let chatHistory = [];
+  let studySession = [];
 
   closePdfModal.addEventListener("click", () => {
     pdfModal.classList.add("hidden");
@@ -580,9 +600,20 @@
     }
   });
 
+  closeSyllabusModal.addEventListener("click", () => syllabusModal.classList.add("hidden"));
+  syllabusModal.addEventListener("click", (e) => {
+    if (e.target === syllabusModal) syllabusModal.classList.add("hidden");
+  });
+
+  closeUploadModal.addEventListener("click", () => uploadModal.classList.add("hidden"));
+  uploadModal.addEventListener("click", (e) => {
+    if (e.target === uploadModal) uploadModal.classList.add("hidden");
+  });
+
   function openPdfPreview(fileName, pageNum, label) {
+    const subj = subjectSelect.value || "mathematics";
     pdfModalTitle.textContent = label || `${fileName} — Page ${pageNum}`;
-    pdfFrame.src = `/api/pdf/${encodeURIComponent(fileName)}#page=${encodeURIComponent(pageNum)}`;
+    pdfFrame.src = `/api/pdf/${encodeURIComponent(fileName)}?subject=${encodeURIComponent(subj)}#page=${encodeURIComponent(pageNum)}`;
     pdfModal.classList.remove("hidden");
   }
 
@@ -657,15 +688,16 @@
   }
 
   async function loadHealth() {
+    const subj = subjectSelect.value || "mathematics";
     try {
-      const res = await fetch("/api/health");
+      const res = await fetch(`/api/health?subject=${encodeURIComponent(subj)}`);
       const data = await res.json();
       if (data.status === "ready" && data.index_info) {
         statusPill.classList.add("ready");
         statusPill.classList.remove("error");
         const pdfs = data.manifest?.total_pdfs ?? "?";
         const chunks = data.index_info.total_chunks ?? "?";
-        statusText.textContent = `Ready • ${pdfs} PDFs • ${chunks} chunks`;
+        statusText.textContent = `${subj.toUpperCase()} • ${pdfs} files • ${chunks} chunks`;
         if (data.cache) updateCacheLabel(data.cache);
         if (data.default_model) {
           const exists = Array.from(modelSelect.options).some((o) => o.value === data.default_model);
@@ -674,7 +706,10 @@
         }
       } else {
         statusPill.classList.add("error");
-        statusText.textContent = "Index missing — run python cli.py ingest";
+        statusPill.classList.remove("ready");
+        statusText.textContent = subj === "mathematics"
+          ? "Index missing — run python cli.py ingest"
+          : `No ${subj} files uploaded yet — click + Upload`;
       }
     } catch (_) {
       statusPill.classList.add("error");
@@ -682,6 +717,11 @@
     }
   }
   loadHealth();
+
+  subjectSelect.addEventListener("change", () => {
+    chatHistory = [];
+    loadHealth();
+  });
 
   clearCacheBtn.addEventListener("click", async () => {
     try {
@@ -776,9 +816,10 @@
   }
 
   async function submitQuestion(questionText) {
+    const subj = subjectSelect.value || "mathematics";
     const classVal = classSelect.value ? Number(classSelect.value) : null;
     const tutorMode = tutorModeSelect.value;
-    const classLabel = `${classVal ? `Class ${classVal}` : "All Classes (1–12)"} • ${tutorMode}`;
+    const classLabel = `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • ${tutorMode}`;
     appendUserMessage(questionText, classLabel);
 
     sendBtn.disabled = true;
@@ -788,14 +829,14 @@
     msgEl.className = "msg assistant";
     msgEl.innerHTML = `
       <div class="msg-meta">
-        <span class="meta-label">${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • Streaming...</span>
+        <span class="meta-label">${escapeHtml(subj.toUpperCase())} • ${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • Streaming...</span>
         <span class="cat-slot"></span>
       </div>
       <div class="cat-yawn-box">
         ${YAWNING_CAT_SVG}
         <div class="cat-yawn-text">
-          <strong>*Yawn...* Searching NCERT books...</strong>
-          <span>Cat wakes up with big eyes as soon as NCERT sources are found!</span>
+          <strong>*Yawn...* Searching ${escapeHtml(subj)} books...</strong>
+          <span>Cat wakes up with big eyes as soon as sources are found!</span>
         </div>
       </div>
       <div class="answer-body" style="margin-top:8px;"></div>
@@ -821,6 +862,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: questionText,
+          subject: subj,
           class_num: classVal,
           class_mode: modeSelect.value,
           top_k: 6,
@@ -832,7 +874,12 @@
       });
 
       if (!res.ok || !res.body) {
-        throw new Error(`HTTP ${res.status}`);
+        let errDetail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson.detail) errDetail = errJson.detail;
+        } catch (_) {}
+        throw new Error(errDetail);
       }
 
       const reader = res.body.getReader();
@@ -871,7 +918,8 @@
         }
       }
 
-      metaLabel.textContent = `${classVal ? `Requested Class ${classVal}` : "Classes 1–12"} • Model: ${modelUsed}${wasCached ? " • ⚡ Cache Hit" : ""}`;
+      const metaSummary = `${subj.toUpperCase()} • ${classVal ? `Requested Class ${classVal}` : "Classes 1–12"} • Model: ${modelUsed}${wasCached ? " • ⚡ Cache Hit" : ""}`;
+      metaLabel.textContent = metaSummary;
       renderMathIn(answerBody);
 
       const plotFormula = extractPlotFormula(questionText + "\n" + fullAnswer);
@@ -883,6 +931,7 @@
         chatHistory.push({ role: "user", content: questionText });
         chatHistory.push({ role: "assistant", content: fullAnswer });
         if (chatHistory.length > 10) chatHistory = chatHistory.slice(-10);
+        studySession.push({ question: questionText, answer: fullAnswer, meta: metaSummary, sources });
       }
       refreshCacheStats();
     } catch (err) {
@@ -937,11 +986,146 @@
 
   clearChatBtn.addEventListener("click", () => {
     chatHistory = [];
+    studySession = [];
     chatFeed.innerHTML = `
       <div class="welcome-card">
-        <h3>Ask any NCERT Mathematics question (Classes 1–12)</h3>
-        <p>Chat &amp; follow-up memory cleared. Ask any question across Classes 1–12!</p>
+        <h3>Ask any NCERT question (Mathematics, Science &amp; Custom Notes)</h3>
+        <p>Chat &amp; follow-up memory cleared.</p>
       </div>
     `;
+  });
+
+  // ==================== SYLLABUS BROWSER ====================
+  openSyllabusBtn.addEventListener("click", async () => {
+    const subj = subjectSelect.value || "mathematics";
+    syllabusModalTitle.textContent = `Browse ${subj.toUpperCase()} Syllabus`;
+    syllabusList.innerHTML = "Loading syllabus...";
+    syllabusModal.classList.remove("hidden");
+
+    try {
+      const res = await fetch(`/api/classes?subject=${encodeURIComponent(subj)}`);
+      const data = await res.json();
+      const classes = data.classes || [];
+      if (!classes.length) {
+        syllabusList.innerHTML = `<p style="color:#a1a1aa;">No indexed chapters for <strong>${escapeHtml(subj)}</strong> yet. Upload PDFs/notes first!</p>`;
+        return;
+      }
+      syllabusList.innerHTML = classes
+        .map(
+          (c) => `<details class="syllabus-class">
+            <summary>Class ${escapeHtml(c.class_num)} — ${escapeHtml(c.book_name)} (${c.chapters.length} files)</summary>
+            <div class="syllabus-chapters">
+              ${c.chapters
+                .map(
+                  (ch) => `<div class="syllabus-row">
+                    <span>${escapeHtml(ch.chapter_title)} <small style="color:#a1a1aa;">(${escapeHtml(ch.pages)}p)</small></span>
+                    <div class="syllabus-btns">
+                      <button type="button" class="open-pdf-btn syl-ask" data-class="${escapeHtml(c.class_num)}" data-mode="simple" data-q="Explain the key concepts and formulas of ${escapeHtml(ch.chapter_title)} in Class ${escapeHtml(c.class_num)}.">Explain</button>
+                      <button type="button" class="open-pdf-btn syl-ask" data-class="${escapeHtml(c.class_num)}" data-mode="quiz" data-q="${escapeHtml(ch.chapter_title)}">5-MCQ Quiz</button>
+                    </div>
+                  </div>`
+                )
+                .join("")}
+            </div>
+          </details>`
+        )
+        .join("");
+
+      syllabusList.querySelectorAll(".syl-ask").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          classSelect.value = btn.dataset.class || "";
+          tutorModeSelect.value = btn.dataset.mode || "simple";
+          syllabusModal.classList.add("hidden");
+          submitQuestion(btn.dataset.q || "");
+        });
+      });
+    } catch (_) {
+      syllabusList.innerHTML = "<p style='color:#f87171;'>Failed to load syllabus.</p>";
+    }
+  });
+
+  // ==================== UPLOAD SCIENCE PDF / NOTES ====================
+  openUploadBtn.addEventListener("click", () => {
+    uploadStatus.textContent = "";
+    uploadModal.classList.remove("hidden");
+  });
+
+  uploadForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const files = uploadFiles.files;
+    if (!files || !files.length) return;
+    const fd = new FormData();
+    fd.append("subject", uploadSubject.value);
+    fd.append("class_num", uploadClass.value);
+    for (const f of files) fd.append("files", f);
+
+    uploadSubmitBtn.disabled = true;
+    uploadStatus.textContent = "Extracting text, chunking, and building FAISS + BM25 index...";
+    try {
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        uploadStatus.textContent = data.detail || "Upload failed.";
+      } else {
+        uploadStatus.textContent = `Indexed ${data.uploaded_files} file(s) → ${data.total_chunks} total chunks in '${data.subject}'!`;
+        subjectSelect.value = data.subject;
+        classSelect.value = uploadClass.value;
+        chatHistory = [];
+        await loadHealth();
+        uploadFiles.value = "";
+      }
+    } catch (_) {
+      uploadStatus.textContent = "Network error during upload.";
+    } finally {
+      uploadSubmitBtn.disabled = false;
+    }
+  });
+
+  // ==================== EXPORT STUDY NOTES (.MD & .PDF) ====================
+  exportMdBtn.addEventListener("click", () => {
+    if (!studySession.length) {
+      alert("Ask at least one question first to export study notes.");
+      return;
+    }
+    const md = studySession
+      .map((item, idx) => {
+        const cites = (item.sources || [])
+          .slice(0, 4)
+          .map((s) => `- Class ${s.class_num} | ${s.chapter_title} | Page ${s.page_num}`)
+          .join("\n");
+        return `## Q${idx + 1}. ${item.question}\n*${item.meta}*\n\n${item.answer}\n\n### Sources\n${cites}\n`;
+      })
+      .join("\n---\n\n");
+    const blob = new Blob([`# NCERT Study Notes\n\n${md}`], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "NCERT_Study_Notes.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  exportPdfBtn.addEventListener("click", async () => {
+    if (!studySession.length) {
+      alert("Ask at least one question first to export PDF study notes.");
+      return;
+    }
+    try {
+      const res = await fetch("/api/export-pdf", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: "NCERT Study Notes", items: studySession }),
+      });
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "NCERT_Study_Notes.pdf";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (_) {
+      alert("Could not export PDF study notes.");
+    }
   });
 })();

@@ -8,3 +8,8 @@ data/
 *.pkl
 .venv/
 venv/
+indexes/
+uploads/
+*.db
+*.db-wal
+*.db-shm

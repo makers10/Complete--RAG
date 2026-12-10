@@ -47,13 +47,13 @@ TUTOR_MODE_INSTRUCTIONS = {
     ),
 }
 
-BASE_SYSTEM_PROMPT = """You are a friendly, expert NCERT Mathematics Tutor for Classes 1 to 12.
-Answer the student's question strictly using the provided NCERT textbook excerpts and prior conversation context.
+BASE_SYSTEM_PROMPT = """You are a friendly, expert NCERT & Study Tutor for Classes 1 to 12.
+Answer the student's question strictly using the provided textbook/notes excerpts and prior conversation context.
 
 Rules:
-- Ground statements, formulas, and examples in the provided NCERT excerpts.
-- Format all math expressions cleanly using LaTeX: inline math with $...$ and display equations with $$...$$.
-- If a topic belongs to a different class than the student's filter (shown in the excerpts), politely note which NCERT class covers it and still explain it in full.
+- Ground definitions, statements, formulas, and examples in the provided excerpts.
+- Format all math/science formulas cleanly using LaTeX: inline math with $...$ and display equations with $$...$$.
+- If a topic belongs to a different class than the student's filter (shown in the excerpts), politely note which class covers it and still explain it in full.
 - Only say something is missing if none of the provided excerpts cover the topic."""
 
 
@@ -171,8 +171,10 @@ class MathsRAGPipeline:
         retriever: HybridRetriever | None = None,
         completer: ChatCompleter | None = None,
         cache: AnswerCache | None = None,
+        subject: str = "mathematics",
     ) -> None:
         self.settings = settings
+        self.subject = subject
         self.retriever = retriever or HybridRetriever(
             index_dir=settings.index_dir,
             embedding_model_name=settings.embedding_model,
@@ -244,7 +246,7 @@ class MathsRAGPipeline:
         history: list[dict[str, str]] | None = None,
     ) -> list[dict[str, str]]:
         mode_guide = TUTOR_MODE_INSTRUCTIONS.get(tutor_mode, TUTOR_MODE_INSTRUCTIONS["simple"])
-        system_content = f"{BASE_SYSTEM_PROMPT}\n\n{mode_guide}"
+        system_content = f"{BASE_SYSTEM_PROMPT}\nSubject Focus: {self.subject.title()}\n\n{mode_guide}"
         messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
 
         if history:
@@ -300,6 +302,7 @@ class MathsRAGPipeline:
                 tutor_mode=tutor_mode,
                 include_answers=include_answers,
                 model=primary_model,
+                subject=self.subject,
             )
             hit = self.cache.get(cache_key)
             if hit is not None:
@@ -408,6 +411,7 @@ class MathsRAGPipeline:
                 tutor_mode=tutor_mode,
                 include_answers=include_answers,
                 model=primary_model,
+                subject=self.subject,
             )
             hit = self.cache.get(cache_key)
             if hit is not None:

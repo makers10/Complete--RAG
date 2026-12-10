@@ -1,4 +1,4 @@
-"""FastAPI server for NCERT Mathematics (Classes 1-12) RAG with streaming, cache, and PDF viewer."""
+"""FastAPI server for NCERT RAG (Mathematics, Science, Uploaded Notes) with streaming, cache, and PDF export."""
 
 from __future__ import annotations
 
@@ -7,17 +7,19 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.config import PROJECT_ROOT, Settings, get_settings
 from src.rag import MathsRAGPipeline
-from src.retriever import HybridRetriever, clean_chapter_title
+from src.retriever import HybridRetriever
+from src.subject_store import ALLOWED_SUBJECTS, SubjectStore, export_notes_pdf
 
 STATIC_DIR = PROJECT_ROOT / "static"
+SubjectType = Literal["mathematics", "science", "notes"]
 
 
 class HistoryMessage(BaseModel):
@@ -27,6 +29,7 @@ class HistoryMessage(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=2000)
+    subject: SubjectType = "mathematics"
     class_num: int | None = Field(default=None, ge=1, le=12)
     class_mode: Literal["exact", "upto"] = "exact"
     top_k: int = Field(default=6, ge=1, le=15)
@@ -39,14 +42,21 @@ class AskRequest(BaseModel):
 
 class RetrieveRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=1000)
+    subject: SubjectType = "mathematics"
     class_num: int | None = Field(default=None, ge=1, le=12)
     class_mode: Literal["exact", "upto"] = "exact"
     top_k: int = Field(default=6, ge=1, le=20)
     include_answers: bool = True
 
 
+class ExportPdfRequest(BaseModel):
+    title: str = Field(default="NCERT Study Notes", min_length=1, max_length=160)
+    items: list[dict] = Field(..., min_length=1, max_length=50)
+
+
 class AppState:
     settings: Settings
+    store: SubjectStore | None = None
     retriever: HybridRetriever | None = None
     rag: MathsRAGPipeline | None = None
     pdf_map: dict[str, Path] = {}
@@ -55,38 +65,34 @@ class AppState:
 state = AppState()
 
 
-def _build_pdf_map(settings: Settings) -> dict[str, Path]:
-    mapping: dict[str, Path] = {}
-    manifest_path = settings.processed_dir / "manifest.json"
-    if manifest_path.exists():
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            for b in manifest.get("books", []):
-                fname = b.get("file_name")
-                fpath = b.get("file_path")
-                if fname and fpath:
-                    mapping[fname] = Path(fpath)
-        except (OSError, json.JSONDecodeError):
-            pass
-    if not mapping and settings.ncert_data_dir.exists():
-        for pdf in settings.ncert_data_dir.rglob("*.pdf"):
-            mapping[pdf.name] = pdf
-    return mapping
-
-
 def load_pipeline(settings: Settings) -> None:
     state.settings = settings
-    state.pdf_map = _build_pdf_map(settings)
-    index_file = settings.index_dir / "faiss.index"
-    if index_file.exists():
-        state.retriever = HybridRetriever(
-            index_dir=settings.index_dir,
-            embedding_model_name=settings.embedding_model,
-        )
-        state.rag = MathsRAGPipeline(settings=settings, retriever=state.retriever)
-    else:
-        state.retriever = None
-        state.rag = None
+    state.store = SubjectStore(settings=settings)
+    state.retriever = state.store.retrievers.get("mathematics")
+    state.rag = state.store.rags.get("mathematics")
+    state.pdf_map = state.store.pdf_maps.get("mathematics", {})
+
+
+def _get_rag(subject: str) -> MathsRAGPipeline:
+    if state.store is not None and subject in state.store.rags:
+        return state.store.rags[subject]
+    if subject == "mathematics" and state.rag is not None:
+        return state.rag
+    raise HTTPException(
+        status_code=503,
+        detail=f"No index loaded for '{subject}'. Upload PDFs/notes for '{subject}' or run `python cli.py ingest`.",
+    )
+
+
+def _get_retriever(subject: str) -> HybridRetriever:
+    if state.store is not None and subject in state.store.retrievers:
+        return state.store.retrievers[subject]
+    if subject == "mathematics" and state.retriever is not None:
+        return state.retriever
+    raise HTTPException(
+        status_code=503,
+        detail=f"No index loaded for '{subject}'. Upload PDFs/notes for '{subject}' first.",
+    )
 
 
 @asynccontextmanager
@@ -96,9 +102,9 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="NCERT Maths RAG (Classes 1–12)",
-    description="Hybrid FAISS + BM25 + OpenRouter Streaming RAG for NCERT Mathematics",
-    version="2.0.0",
+    title="NCERT Multi-Subject RAG (Classes 1–12)",
+    description="Hybrid FAISS + BM25 + OpenRouter Streaming RAG for Mathematics, Science, and Custom Notes",
+    version="3.0.0",
     lifespan=lifespan,
 )
 
@@ -122,22 +128,40 @@ def serve_ui() -> FileResponse:
 
 
 @app.get("/api/health")
-def health() -> dict:
+def health(subject: SubjectType = "mathematics") -> dict:
     settings = getattr(state, "settings", None) or get_settings()
-    info_path = settings.index_dir / "index_info.json"
-    manifest_path = settings.processed_dir / "manifest.json"
-    index_info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else None
-    manifest_summary = None
-    if manifest_path.exists():
-        m = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest_summary = {
-            "total_pdfs": m.get("total_pdfs", 0),
-            "total_pages": m.get("total_pages", 0),
-            "classes": m.get("classes", []),
-        }
-    cache_stats = state.rag.cache.stats().__dict__ if state.rag is not None else None
+    subjects_info = state.store.subject_status() if state.store is not None else {}
+    current = subjects_info.get(subject, {})
+    index_info = current.get("index_info")
+    manifest_summary = current.get("manifest")
+
+    if index_info is None:
+        info_path = settings.index_dir / "index_info.json"
+        if info_path.exists():
+            index_info = json.loads(info_path.read_text(encoding="utf-8"))
+    if manifest_summary is None:
+        manifest_path = settings.processed_dir / "manifest.json"
+        if manifest_path.exists():
+            m = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest_summary = {
+                "total_pdfs": m.get("total_pdfs", 0),
+                "total_pages": m.get("total_pages", 0),
+                "classes": m.get("classes", []),
+            }
+
+    ready = (
+        (state.store is not None and subject in state.store.rags)
+        or (subject == "mathematics" and state.rag is not None)
+    )
+    rag_obj = state.store.rags.get(subject) if state.store is not None else state.rag
+    if rag_obj is None and state.rag is not None:
+        rag_obj = state.rag
+    cache_stats = rag_obj.cache.stats().__dict__ if rag_obj is not None else None
+
     return {
-        "status": "ready" if state.rag is not None else "index_missing",
+        "status": "ready" if ready else "index_missing",
+        "subject": subject,
+        "subjects": subjects_info,
         "default_model": settings.openrouter_model,
         "has_api_key": bool(settings.openrouter_api_key),
         "index_info": index_info,
@@ -146,93 +170,129 @@ def health() -> dict:
     }
 
 
+@app.get("/api/subjects")
+def list_subjects() -> dict:
+    if state.store is not None:
+        return {"subjects": state.store.subject_status()}
+    return {"subjects": {s: {"ready": False} for s in ALLOWED_SUBJECTS}}
+
+
 @app.get("/api/classes")
-def list_classes() -> dict:
-    settings = getattr(state, "settings", None) or get_settings()
-    manifest_path = settings.processed_dir / "manifest.json"
-    if not manifest_path.exists():
-        return {"classes": []}
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    by_class: dict[int, dict] = {}
-    for b in manifest.get("books", []):
-        c = b.get("class_num", 0)
-        if c <= 0:
-            continue
-        entry = by_class.setdefault(
-            c,
-            {
-                "class_num": c,
-                "book_name": b.get("book_name", f"Class {c}"),
-                "chapters": [],
-            },
-        )
-        entry["chapters"].append(
-            {
-                "chapter_num": b.get("chapter_num"),
-                "chapter_title": clean_chapter_title(b.get("chapter_title", "")),
-                "doc_type": b.get("doc_type"),
-                "pages": b.get("indexed_pages", 0),
-            }
-        )
-    return {"classes": [by_class[k] for k in sorted(by_class)]}
+def list_classes(subject: SubjectType = "mathematics") -> dict:
+    if state.store is not None:
+        return {"subject": subject, "classes": state.store.list_classes(subject)}
+    return {"subject": subject, "classes": []}
 
 
 @app.get("/api/cache/stats")
 def cache_stats() -> dict:
-    if state.rag is None:
+    rag_obj = state.rag or (next(iter(state.store.rags.values()), None) if state.store else None)
+    if rag_obj is None:
         raise HTTPException(status_code=503, detail="RAG pipeline not initialized.")
-    return state.rag.cache.stats().__dict__
+    return rag_obj.cache.stats().__dict__
 
 
 @app.delete("/api/cache")
 def clear_cache() -> dict:
-    if state.rag is None:
+    rag_obj = state.rag or (next(iter(state.store.rags.values()), None) if state.store else None)
+    if rag_obj is None:
         raise HTTPException(status_code=503, detail="RAG pipeline not initialized.")
-    removed = state.rag.cache.clear()
+    removed = rag_obj.cache.clear()
     return {"cleared": removed}
 
 
+@app.get("/api/architecture-pdf")
+def download_architecture_pdf() -> FileResponse:
+    """Download the RAG system architecture PDF guide."""
+    pdf_path = PROJECT_ROOT / "NCERT_Maths_RAG_Architecture.pdf"
+    if not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="Architecture PDF not found.")
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="NCERT_Maths_RAG_Architecture.pdf",
+        content_disposition_type="attachment",
+    )
+
+
 @app.get("/api/pdf/{file_name}")
-def serve_pdf(file_name: str) -> FileResponse:
-    """Safely serve an indexed NCERT PDF inline for page-level preview."""
+def serve_pdf(file_name: str, subject: SubjectType = "mathematics") -> FileResponse:
+    """Safely serve an indexed NCERT or uploaded PDF inline for page-level preview."""
     if "/" in file_name or "\\" in file_name or ".." in file_name:
         raise HTTPException(status_code=400, detail="Invalid PDF file name.")
     settings = getattr(state, "settings", None) or get_settings()
-    if not state.pdf_map:
-        state.pdf_map = _build_pdf_map(settings)
+
+    if state.store is not None:
+        resolved = state.store.resolve_pdf(subject, file_name)
+        if resolved is not None:
+            return FileResponse(resolved, media_type="application/pdf", filename=file_name)
+
     pdf_path = state.pdf_map.get(file_name)
     if pdf_path is None:
-        raise HTTPException(status_code=404, detail="PDF not found in NCERT index.")
+        raise HTTPException(status_code=404, detail="PDF not found in index.")
     try:
         resolved = pdf_path.resolve(strict=True)
-        allowed_root = settings.ncert_data_dir.resolve()
-        resolved.relative_to(allowed_root)
+        resolved.relative_to(settings.ncert_data_dir.resolve())
     except (OSError, ValueError):
         raise HTTPException(status_code=404, detail="PDF path unavailable.")
     return FileResponse(resolved, media_type="application/pdf", filename=file_name)
 
 
+@app.post("/api/upload")
+async def upload_documents(
+    subject: Literal["science", "notes"] = Form("notes"),
+    class_num: int = Form(10, ge=1, le=12),
+    files: list[UploadFile] = File(...),
+) -> dict:
+    """Upload PDF/TXT/MD study files for Science or Uploaded Notes and index immediately."""
+    if state.store is None:
+        state.store = SubjectStore(settings=getattr(state, "settings", None) or get_settings())
+    payloads: list[tuple[str, bytes]] = []
+    for f in files:
+        data = await f.read()
+        if data:
+            payloads.append((f.filename or "document.pdf", data))
+    if not payloads:
+        raise HTTPException(status_code=400, detail="No non-empty files uploaded.")
+    try:
+        result = state.store.ingest_uploaded_files(subject=subject, files=payloads, class_num=class_num)
+        return {"status": "indexed", **result}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Upload indexing failed: {exc}") from exc
+
+
+@app.post("/api/export-pdf")
+def export_study_pdf(req: ExportPdfRequest) -> Response:
+    """Export current Q&A study notes as a downloadable PDF."""
+    pdf_bytes = export_notes_pdf(req.title, req.items)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="NCERT_Study_Notes.pdf"'},
+    )
+
+
 @app.post("/api/retrieve")
 def retrieve(req: RetrieveRequest) -> dict:
-    if state.retriever is None:
-        raise HTTPException(status_code=503, detail="Index not built yet. Run `python cli.py ingest`.")
-    chunks = state.retriever.retrieve(
+    retriever = _get_retriever(req.subject)
+    chunks = retriever.retrieve(
         query=req.query,
         top_k=req.top_k,
         class_num=req.class_num,
         class_mode=req.class_mode,
         include_answers=req.include_answers,
     )
-    return {"query": req.query, "count": len(chunks), "results": [ch.__dict__ for ch in chunks]}
+    return {"subject": req.subject, "query": req.query, "count": len(chunks), "results": [ch.__dict__ for ch in chunks]}
 
 
 @app.post("/api/ask")
 def ask(req: AskRequest) -> dict:
-    if state.rag is None:
-        raise HTTPException(status_code=503, detail="Index not built yet. Run `python cli.py ingest`.")
+    rag = _get_rag(req.subject)
     try:
         history_dicts = [m.model_dump() for m in req.history] if req.history else None
-        res = state.rag.ask(
+        res = rag.ask(
             question=req.question,
             class_num=req.class_num,
             class_mode=req.class_mode,
@@ -244,6 +304,7 @@ def ask(req: AskRequest) -> dict:
             use_cache=req.use_cache,
         )
         return {
+            "subject": req.subject,
             "answer": res.answer,
             "sources": res.sources,
             "model_used": res.model_used,
@@ -257,13 +318,12 @@ def ask(req: AskRequest) -> dict:
 
 @app.post("/api/ask/stream")
 def ask_stream(req: AskRequest) -> StreamingResponse:
-    if state.rag is None:
-        raise HTTPException(status_code=503, detail="Index not built yet. Run `python cli.py ingest`.")
+    rag = _get_rag(req.subject)
     history_dicts = [m.model_dump() for m in req.history] if req.history else None
 
     def event_generator():
         try:
-            for item in state.rag.ask_stream(
+            for item in rag.ask_stream(
                 question=req.question,
                 class_num=req.class_num,
                 class_mode=req.class_mode,

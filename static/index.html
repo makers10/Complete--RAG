@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NCERT Maths RAG • Classes 1–12</title>
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -20,7 +20,10 @@
           <span class="pulse-dot"></span>
           <span>NCERT Mathematics • Classes 1 to 12 • Streaming AI Tutor</span>
         </div>
-        <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="orange-outline-btn" style="text-decoration:none;">Download Architecture PDF ↓</a>
+          <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
+        </div>
       </div>
 
       <div class="hero-center">
@@ -114,6 +117,15 @@
         </div>
 
         <div class="control-group">
+          <label for="subjectSelect">Subject Collection</label>
+          <select id="subjectSelect">
+            <option value="mathematics" selected>Mathematics (NCERT 1–12)</option>
+            <option value="science">Science (Uploaded PDFs)</option>
+            <option value="notes">Uploaded Notes (Custom)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
           <label for="classSelect">Target Class</label>
           <select id="classSelect">
             <option value="" selected>All Classes (1–12)</option>
@@ -190,6 +202,15 @@
           <button id="clearCacheBtn" class="mini-link-btn" type="button" title="Clear local answer cache">Purge</button>
         </div>
 
+        <div class="action-grid">
+          <button id="openSyllabusBtn" class="ghost-btn" type="button">Browse Syllabus</button>
+          <button id="openUploadBtn" class="ghost-btn" type="button">+ Upload PDF/Notes</button>
+          <button id="exportMdBtn" class="ghost-btn" type="button">Export .md</button>
+          <button id="exportPdfBtn" class="ghost-btn" type="button">Export PDF</button>
+        </div>
+
+        <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="ghost-btn" style="text-align:center;text-decoration:none;">Download Architecture PDF ↓</a>
+
         <div class="sidebar-footer">
           <button id="scrollUpBtn" class="ghost-btn" type="button">↑ Snail Hero</button>
           <button id="clearChatBtn" class="ghost-btn" type="button">Clear Chat</button>
@@ -246,6 +267,53 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=6"></script>
+  <!-- SYLLABUS BROWSER MODAL -->
+  <div id="syllabusModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="syllabusModalTitle">
+    <div class="pdf-modal-box modal-medium">
+      <div class="pdf-modal-head">
+        <span id="syllabusModalTitle">Browse NCERT Syllabus</span>
+        <button id="closeSyllabusModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="modal-body-scroll" id="syllabusList">Loading syllabus...</div>
+    </div>
+  </div>
+
+  <!-- UPLOAD PDF / NOTES MODAL -->
+  <div id="uploadModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="pdf-modal-box modal-small">
+      <div class="pdf-modal-head">
+        <span id="uploadModalTitle">Upload Science PDFs or Study Notes</span>
+        <button id="closeUploadModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <form id="uploadForm" class="upload-form">
+        <div class="control-group">
+          <label for="uploadSubject">Target Collection</label>
+          <select id="uploadSubject">
+            <option value="science">Science (Classes 3–10 / Custom)</option>
+            <option value="notes" selected>Uploaded Notes (Custom)</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="uploadClass">Class Level (1–12)</label>
+          <select id="uploadClass">
+            <option value="1">Class 1</option><option value="2">Class 2</option>
+            <option value="3">Class 3</option><option value="4">Class 4</option>
+            <option value="5">Class 5</option><option value="6">Class 6</option>
+            <option value="7">Class 7</option><option value="8">Class 8</option>
+            <option value="9">Class 9</option><option value="10" selected>Class 10</option>
+            <option value="11">Class 11</option><option value="12">Class 12</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="uploadFiles">Select .pdf, .txt, or .md files</label>
+          <input type="file" id="uploadFiles" accept=".pdf,.txt,.md" multiple required />
+        </div>
+        <div id="uploadStatus" class="upload-status"></div>
+        <button type="submit" id="uploadSubmitBtn" class="orange-cta-btn">Upload &amp; Index Now</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>

@@ -14,9 +14,10 @@ from src.cache import AnswerCache
 from src.chunker import build_chunks
 from src.config import Settings
 from src.indexer import build_hybrid_index
-from src.ingest import PageRecord, clean_page_text, parse_ncert_filename
+from src.ingest import PageRecord, clean_page_text, normalize_math_glyphs, parse_ncert_filename
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever, clean_chapter_title, normalize_math_query
+from src.subject_store import SubjectStore
 
 
 class HashEmbedder:
@@ -78,6 +79,9 @@ def test_clean_page_text_and_query_normalization():
     assert "x^2 + 5x + 6 = 0" in cleaned
     assert clean_chapter_title("Chapter 6: TRIANGLES 73") == "Chapter 6: Triangles"
     assert "Exercise 8.3" in normalize_math_query("Solve Ex 8.3 Q4")
+    glyphs = "In \uf044ABC, 3 \uf02b 2 = 5, \uf03d, \uf071, \uf0d0ABC, \uf0e6x\uf0f6"
+    normed = normalize_math_glyphs(glyphs)
+    assert "ΔABC" in normed and "3 + 2 = 5" in normed and "θ" in normed and "∠ABC" in normed and "(x)" in normed
 
 
 def test_cache_lru_eviction_and_ttl(tmp_path: Path):
@@ -186,6 +190,10 @@ def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
     assert client.get("/api/cache/stats").status_code == 200
     assert client.get("/api/pdf/jemh106.pdf").status_code == 200
     assert client.get("/api/pdf/..%2Fsecret.pdf").status_code in {400, 404}
+    arch_pdf = client.get("/api/architecture-pdf")
+    assert arch_pdf.status_code == 200
+    assert "attachment" in arch_pdf.headers.get("content-disposition", "")
+    assert arch_pdf.content.startswith(b"%PDF-")
 
     stream_res = client.post(
         "/api/ask/stream",
@@ -194,5 +202,41 @@ def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
     assert stream_res.status_code == 200
     assert '"event": "sources"' in stream_res.text
     assert '"event": "done"' in stream_res.text
+
+    export_res = client.post(
+        "/api/export-pdf",
+        json={"title": "My Notes", "items": [{"question": "Q1", "answer": "A1", "meta": "Class 10"}]},
+    )
+    assert export_res.status_code == 200
+    assert export_res.content.startswith(b"%PDF-")
+
+    # Multi-subject upload + query test
+    store = SubjectStore(
+        settings=Settings(
+            openrouter_api_key="test-key",
+            openrouter_model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+            openrouter_base_url="https://openrouter.ai/api/v1",
+            ncert_data_dir=tmp_path,
+            embedding_model="hash-test",
+            index_dir=index_dir,
+            processed_dir=data_dir,
+            top_k=3,
+            cache_db_path=data_dir / "answer_cache.db",
+            indexes_dir=tmp_path / "indexes",
+            uploads_dir=tmp_path / "uploads",
+        ),
+        embedder=embedder,
+        completer=completer,
+    )
+    web_app.state.store = store
+    up = client.post(
+        "/api/upload",
+        data={"subject": "science", "class_num": "8"},
+        files={"files": ("photosynthesis.txt", b"Photosynthesis is the process by which green plants make food using sunlight and chlorophyll.")},
+    )
+    assert up.status_code == 200 and up.json()["total_chunks"] >= 1
+    assert client.get("/api/subjects").json()["subjects"]["science"]["ready"] is True
+    sci_ret = client.post("/api/retrieve", json={"query": "chlorophyll photosynthesis", "subject": "science"})
+    assert sci_ret.status_code == 200 and sci_ret.json()["count"] >= 1
 
     assert client.delete("/api/cache").status_code == 200
