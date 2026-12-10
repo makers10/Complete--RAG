@@ -1,0 +1,355 @@
+{
+  "total_cases": 38,
+  "top_k": 6,
+  "chapter_hit_rate": 1.0,
+  "keyword_hit_rate": 1.0,
+  "mrr": 0.9539,
+  "mean_latency_ms": 712.6,
+  "p95_latency_ms": 1006.8,
+  "misses": [],
+  "details": [
+    {
+      "id": "c1_q1",
+      "query": "Making 10 addition pairs",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 382.8,
+      "top1": "C1 Chapter 4: Making p.8"
+    },
+    {
+      "id": "c1_q2",
+      "query": "How many times multiplication groups",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 307.6,
+      "top1": "C1 Chapter 11: How Many Times? p.4"
+    },
+    {
+      "id": "c1_q3",
+      "query": "Vegetable farm counting numbers",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 428.4,
+      "top1": "C1 Chapter 6: Vegetable Farm p.4"
+    },
+    {
+      "id": "c2_q1",
+      "query": "Shapes around us circle triangle rectangle",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 0.5,
+      "latency_ms": 538.0,
+      "top1": "C2 Chapter 4: How are p.6"
+    },
+    {
+      "id": "c2_q2",
+      "query": "Grouping and sharing equal division",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 461.0,
+      "top1": "C2 Chapter 8: Grouping and 8 Sharing p.11"
+    },
+    {
+      "id": "c2_q3",
+      "query": "Data handling pictograph tally table",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 416.2,
+      "top1": "C2 Chapter 11: Data Handling p.3"
+    },
+    {
+      "id": "c3_q1",
+      "query": "Double century 200 runs",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 575.2,
+      "top1": "C3 Chapter 3: DoubleDouble CenturyCentury p.3"
+    },
+    {
+      "id": "c3_q2",
+      "query": "Fair share fractions half quarter",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 739.5,
+      "top1": "C3 Chapter 8: FairFair ShareShare p.9"
+    },
+    {
+      "id": "c3_q3",
+      "query": "Time goes on clock hours calendar",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 761.4,
+      "top1": "C3 Chapter 13: TimeTime GoesGoes OnOn1313 p.7"
+    },
+    {
+      "id": "c4_q1",
+      "query": "Measuring length metres centimetres",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 649.3,
+      "top1": "C4 Chapter 6: Chapter MeasuringMeasuring LengthLength p.10"
+    },
+    {
+      "id": "c4_q2",
+      "query": "Weigh it pour it kilograms litres",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 929.2,
+      "top1": "C4 Chapter 8: Chapter WeighWeigh It,It, PourPour ItIt p.4"
+    },
+    {
+      "id": "c4_q3",
+      "query": "Ticking clocks time minutes hours",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 431.9,
+      "top1": "C4 Chapter 12: Chapter TickingTicking ClocksClocks andand p.7"
+    },
+    {
+      "id": "c5_q1",
+      "query": "Maps and locations north south east west",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 0.5,
+      "latency_ms": 901.0,
+      "top1": "C5 Chapter 3: ChapterChapter p.10"
+    },
+    {
+      "id": "c5_q2",
+      "query": "Data through pictures bar graph",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 320.8,
+      "top1": "C5 Chapter 15: ChapterChapter Data Through p.6"
+    },
+    {
+      "id": "c5_q3",
+      "query": "Large numbers place value thousands lakhs",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 1071.2,
+      "top1": "C5 Chapter 1: ChapterChapter We the p.2"
+    },
+    {
+      "id": "c6_q1",
+      "query": "Prime factorisation Idli-Vada game multiples",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 806.0,
+      "top1": "C6 Chapter 5: Idli-Vada Game p.12"
+    },
+    {
+      "id": "c6_q2",
+      "query": "Fractions numerator denominator equivalent fractions",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 645.8,
+      "top1": "C6 Chapter 7: Fractions p.36"
+    },
+    {
+      "id": "c6_q3",
+      "query": "Integers negative numbers zero",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 888.2,
+      "top1": "C6 Chapter 10: Zero p.28"
+    },
+    {
+      "id": "c7_q1",
+      "query": "Large numbers crores lakhs",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 630.9,
+      "top1": "C7 Chapter 1: Large Numbers p.22"
+    },
+    {
+      "id": "c7_q2",
+      "query": "Operations with integers multiplication negative",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 651.1,
+      "top1": "C7 Part 2 • Chapter 2: Operations With Integers p.10"
+    },
+    {
+      "id": "c7_q3",
+      "query": "Parallel and intersecting lines angles transversal",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 608.3,
+      "top1": "C7 Chapter 5: Parallel And p.12"
+    },
+    {
+      "id": "c8_q1",
+      "query": "Baudhayana Pythagoras theorem right triangle",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 709.3,
+      "top1": "C8 Part 2 • Chapter 2: The Baudhāyana-2 Pythagoras Theorem p.11"
+    },
+    {
+      "id": "c8_q2",
+      "query": "Distributive property algebraic expressions we distribute",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 868.0,
+      "top1": "C8 Chapter 6: We Distribute, p.22"
+    },
+    {
+      "id": "c8_q3",
+      "query": "Proportional reasoning ratio direct proportion",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 0.25,
+      "latency_ms": 793.7,
+      "top1": "C8 Part 2 • Chapter 3: Proportional Reasoning–2 p.9"
+    },
+    {
+      "id": "c9_q1",
+      "query": "Orienting yourself coordinate geometry axes",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 815.9,
+      "top1": "C9 Chapter 1: Orienting Yourself: The Use of p.1"
+    },
+    {
+      "id": "c9_q2",
+      "query": "Quadrilaterals parallelogram properties",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 633.8,
+      "top1": "C9 Part 2 • Chapter 4: Quadrilaterals, which we also call 4-gons, occur everywhere in daily p.6"
+    },
+    {
+      "id": "c9_q3",
+      "query": "Probability mathematics of maybe",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 540.7,
+      "top1": "C9 Chapter 7: The Mathematics of Maybe: p.15"
+    },
+    {
+      "id": "c10_q1",
+      "query": "Fundamental Theorem of Arithmetic HCF LCM",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 888.4,
+      "top1": "C10 Chapter 1: Real Numbers p.1"
+    },
+    {
+      "id": "c10_q2",
+      "query": "Quadratic formula discriminant roots nature of roots",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 934.4,
+      "top1": "C10 Chapter 4: Quadratic Equations p.8"
+    },
+    {
+      "id": "c10_q3",
+      "query": "Basic Proportionality Theorem Theorem 6.1",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 656.0,
+      "top1": "C10 Chapter 6: Triangles p.8"
+    },
+    {
+      "id": "c10_q4",
+      "query": "Trigonometric identities sin^2 A + cos^2 A = 1 Ex 8.3",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 938.6,
+      "top1": "C10 Chapter 8: Introduction To Trigonometry p.19"
+    },
+    {
+      "id": "c11_q1",
+      "query": "Sets union intersection Venn diagram",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 891.1,
+      "top1": "C11 Chapter 1: Sets p.13"
+    },
+    {
+      "id": "c11_q2",
+      "query": "Permutations and combinations factorial nCr nPr",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 929.3,
+      "top1": "C11 Chapter 6: Permutations And Combinations p.26"
+    },
+    {
+      "id": "c11_q3",
+      "query": "Binomial theorem expansion general term",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 871.6,
+      "top1": "C11 Chapter 7: Binomial Theorem p.1"
+    },
+    {
+      "id": "c12_q1",
+      "query": "Inverse of a matrix using determinant adjoint",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 984.4,
+      "top1": "C12 Chapter 4: Determinants p.12"
+    },
+    {
+      "id": "c12_q2",
+      "query": "Indefinite integrals integration by parts substitution",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 826.4,
+      "top1": "C12 Chapter 7: Integrals p.65"
+    },
+    {
+      "id": "c12_q3",
+      "query": "Bayes Theorem conditional probability partition",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 1006.8,
+      "top1": "C12 Chapter 13: Probability p.21"
+    },
+    {
+      "id": "c12_q4",
+      "query": "Linear programming feasible region objective function",
+      "chapter_hit": true,
+      "keyword_hit": true,
+      "rr": 1.0,
+      "latency_ms": 646.5,
+      "top1": "C12 Chapter 12: Linear Programming p.5"
+    }
+  ],
+  "reranker_enabled": true
+}

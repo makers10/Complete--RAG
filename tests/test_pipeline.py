@@ -10,6 +10,7 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 import app as web_app
+from eval.run_eval import evaluate_retrieval
 from src.cache import AnswerCache
 from src.chunker import build_chunks
 from src.config import Settings
@@ -256,3 +257,44 @@ def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
     assert sci_ret.status_code == 200 and sci_ret.json()["count"] >= 1
 
     assert client.delete("/api/cache").status_code == 200
+
+
+def test_eval_dataset_and_runner(tmp_path: Path):
+    import json
+
+    dataset_path = Path(__file__).resolve().parent.parent / "eval" / "golden_questions.json"
+    cases = json.loads(dataset_path.read_text(encoding="utf-8"))
+    assert len(cases) >= 35
+    covered_classes = {c["expected_class"] for c in cases}
+    assert covered_classes == set(range(1, 13))
+
+    pages = [
+        PageRecord(
+            doc_id="c10_p1_jemh106_pg7",
+            file_path="jemh106.pdf",
+            file_name="jemh106.pdf",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=6,
+            chapter_title="Chapter 6: Triangles",
+            page_num=7,
+            text="Basic Proportionality Theorem Theorem 6.1 parallel side triangle.",
+        )
+    ]
+    data_dir = tmp_path / "data"
+    index_dir = tmp_path / "index"
+    chunks = build_chunks(pages, output_dir=data_dir)
+    embedder = HashEmbedder()
+    build_hybrid_index(chunks, index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder)
+    retriever = HybridRetriever(index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder)
+
+    metrics = evaluate_retrieval(
+        retriever,
+        [{"id": "t1", "query": "Basic Proportionality Theorem", "class_filter": 10, "expected_class": 10, "expected_chapter": 6, "keywords": ["proportionality"]}],
+        top_k=3,
+    )
+    assert metrics["chapter_hit_rate"] == 1.0
+    assert metrics["keyword_hit_rate"] == 1.0
+    assert metrics["mrr"] == 1.0
