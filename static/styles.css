@@ -61,9 +61,9 @@ html, body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 12px;
-  padding: 16px 34px 18px;
-  background: radial-gradient(circle at 50% 45%, rgba(7, 7, 9, 0.14) 0%, rgba(5, 5, 7, 0.68) 100%);
+  gap: 16px;
+  padding: 22px 34px 24px;
+  background: radial-gradient(circle at 50% 45%, rgba(7, 7, 9, 0.08) 0%, rgba(5, 5, 7, 0.28) 100%);
 }
 
 .hero-top {
@@ -200,13 +200,13 @@ html, body {
 }
 
 .math-anim-card {
-  background: rgba(14, 14, 18, 0.86);
+  background: rgba(14, 14, 18, 0.74);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 12px 14px;
   text-align: left;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   transition: border-color 0.25s, transform 0.25s;
 }
 
@@ -244,8 +244,9 @@ html, body {
   gap: 12px;
   padding: 12px;
   border-radius: 16px;
-  background: rgba(12, 12, 15, 0.95);
+  background: rgba(12, 12, 15, 0.82);
   border: 2px solid var(--border-strong);
+  backdrop-filter: blur(10px);
   box-shadow: 0 14px 36px rgba(220, 38, 38, 0.24);
 }
 
@@ -1168,116 +1169,39 @@ html, body {
   min-height: 18px;
 }
 
-/* ==================== LEFT-TO-RIGHT QUOTES & DISCOVERIES SLIDESHOW ==================== */
-.discovery-slideshow {
-  width: 100%;
-  max-width: 1220px;
-  margin: 0 auto;
-  background: rgba(12, 12, 16, 0.84);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 10px 14px 12px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
-}
-
-.discovery-head {
+/* ==================== BIG TRANSLUCENT BACKGROUND LEFT-TO-RIGHT QUOTES & DISCOVERIES ==================== */
+.bg-discovery-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 24px;
+  padding: 28px 0;
+  opacity: 0.27;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
 }
 
-.discovery-title-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.discovery-badge {
-  background: linear-gradient(135deg, #991b1b, #dc2626);
-  color: #ffffff;
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 3px 9px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.discovery-caption {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: #e4e4e7;
-}
-
-.discovery-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.discovery-filters {
-  display: inline-flex;
-  background: #070709;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 2px;
-  gap: 2px;
-}
-
-.discovery-filter-btn,
-.discovery-pause-btn {
-  background: transparent;
-  color: var(--text-muted);
-  border: none;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.18s, color 0.18s;
-}
-
-.discovery-filter-btn.active {
-  background: rgba(220, 38, 38, 0.3);
-  color: #fecaca;
-}
-
-.discovery-filter-btn:hover:not(.active),
-.discovery-pause-btn:hover {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.discovery-pause-btn {
-  border: 1px solid var(--border);
-  background: #070709;
-  color: var(--red-soft);
-}
-
-.discovery-viewport {
-  position: relative;
+.bg-discovery-lane {
   width: 100%;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 4%, #000 96%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
 }
 
-.discovery-track {
+.bg-discovery-track {
   display: flex;
   width: max-content;
   will-change: transform;
-  animation: slideLeftToRight var(--slide-duration, 78s) linear infinite;
+  animation: slideLeftToRight var(--lane-duration, 96s) linear infinite;
+  animation-delay: var(--lane-delay, 0s);
 }
 
-.discovery-viewport:hover .discovery-track,
-.discovery-viewport:focus-within .discovery-track,
-.discovery-track.paused {
+.bg-discovery-backdrop.paused .bg-discovery-track {
   animation-play-state: paused;
 }
 
@@ -1290,86 +1214,78 @@ html, body {
   }
 }
 
-.discovery-card {
-  flex: 0 0 348px;
-  margin-right: 14px;
-  background: linear-gradient(155deg, rgba(22, 16, 18, 0.94), rgba(10, 10, 14, 0.96));
-  border: 1px solid rgba(220, 38, 38, 0.34);
-  border-left: 3px solid var(--red-bright);
-  border-radius: 12px;
-  padding: 10px 13px;
+.bg-discovery-slide {
+  flex: 0 0 640px;
+  min-height: 204px;
+  margin-right: 30px;
+  padding: 22px 28px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.08), rgba(14, 14, 18, 0.14));
+  border: 1px solid rgba(239, 68, 68, 0.24);
+  border-left: 4px solid rgba(239, 68, 68, 0.55);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+  gap: 10px;
+  box-shadow: inset 0 0 32px rgba(220, 38, 38, 0.05);
 }
 
-.discovery-card:hover {
-  border-color: var(--red-bright);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 22px rgba(220, 38, 38, 0.24);
-}
-
-.discovery-card-top {
+.bg-discovery-top {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 14px;
 }
 
-.discovery-person {
-  font-size: 0.92rem;
+.bg-discovery-person {
+  font-size: clamp(1.55rem, 2.3vw, 2.15rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.bg-discovery-role {
+  font-size: 0.78rem;
   font-weight: 800;
-  color: #ffffff;
-}
-
-.discovery-role {
-  font-size: 0.67rem;
-  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #fbbf24;
+  letter-spacing: 0.08em;
+  color: rgba(251, 191, 36, 0.9);
   white-space: nowrap;
 }
 
-.discovery-invention {
-  font-size: 0.76rem;
-  line-height: 1.35;
-  color: #fecaca;
+.bg-discovery-invention {
+  font-size: 1rem;
+  line-height: 1.4;
+  color: rgba(254, 202, 202, 0.95);
   background: rgba(220, 38, 38, 0.12);
   border: 1px solid rgba(239, 68, 68, 0.22);
-  border-radius: 7px;
-  padding: 4px 8px;
+  border-radius: 10px;
+  padding: 7px 12px;
 }
 
-.discovery-invention strong {
-  color: #f87171;
+.bg-discovery-invention strong {
+  color: rgba(248, 113, 113, 0.98);
+  text-transform: uppercase;
+  font-size: 0.82rem;
+  letter-spacing: 0.06em;
+  margin-right: 6px;
 }
 
-.discovery-quote {
-  font-size: 0.78rem;
+.bg-discovery-quote {
+  font-size: clamp(1.05rem, 1.45vw, 1.28rem);
   font-style: italic;
-  line-height: 1.4;
-  color: #d4d4d8;
+  font-weight: 500;
+  line-height: 1.42;
+  color: rgba(244, 244, 245, 0.9);
 }
 
-.discovery-card-hint {
-  font-size: 0.67rem;
-  color: var(--text-muted);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.discovery-card:hover .discovery-card-hint span:last-child {
-  color: var(--red-soft);
-}
-
-@media (max-width: 600px) {
-  .discovery-card {
-    flex: 0 0 280px;
+@media (max-width: 720px) {
+  .bg-discovery-backdrop {
+    opacity: 0.2;
+  }
+  .bg-discovery-slide {
+    flex: 0 0 420px;
+    min-height: 170px;
+    padding: 16px 20px;
   }
 }
