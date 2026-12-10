@@ -15,6 +15,8 @@ except ImportError:  # pragma: no cover
 
 from PyPDF2 import PdfReader
 
+from src.ocr_vision import DiagramCache, LocalRapidOCR, OCRProvider, VisionProvider, enrich_page_text
+
 NCERT_CODE_RE = re.compile(
     r"^([a-l])e([a-z]{2})(\d)(0\d|[1-9]\d|ps|an|a1|a2|sm)$",
     re.IGNORECASE,
@@ -263,13 +265,37 @@ def extract_chapter_title(first_page_text: str, meta: PdfMetadata) -> str:
     return meta.chapter_label
 
 
-def extract_pdf_pages(pdf_path: Path) -> list[str]:
-    """Extract raw text per page using PyMuPDF (preferred) or PyPDF2 fallback."""
+def extract_pdf_pages(
+    pdf_path: Path,
+    ocr_provider: OCRProvider | None = None,
+    vision_provider: VisionProvider | None = None,
+    cache: DiagramCache | None = None,
+    enable_ocr: bool = False,
+    enable_vision: bool = False,
+) -> list[str]:
+    """Extract raw text per page using PyMuPDF (preferred) or PyPDF2 fallback, with optional OCR/Vision."""
     if fitz is not None:
         pages: list[str] = []
         with fitz.open(pdf_path) as doc:
-            for page in doc:
-                pages.append(page.get_text("text", sort=True))
+            for idx, page in enumerate(doc, start=1):
+                raw = page.get_text("text", sort=True)
+                if enable_ocr or enable_vision:
+                    cleaned = clean_page_text(raw)
+                    enriched = enrich_page_text(
+                        file_name=pdf_path.name,
+                        page_num=idx,
+                        cleaned_text=cleaned,
+                        image_count=len(page.get_images(full=True)),
+                        render_png_fn=lambda dpi, p=page: p.get_pixmap(dpi=dpi).tobytes("png"),
+                        ocr_provider=ocr_provider,
+                        vision_provider=vision_provider,
+                        cache=cache,
+                        enable_ocr=enable_ocr,
+                        enable_vision=enable_vision,
+                    )
+                    pages.append(enriched)
+                else:
+                    pages.append(raw)
         return pages
 
     reader = PdfReader(str(pdf_path))
@@ -305,19 +331,33 @@ def ingest_pdfs(
     output_dir: Path,
     classes: Iterable[int] | None = None,
     include_prelims: bool = False,
+    enable_ocr: bool = True,
+    enable_vision: bool = False,
+    ocr_provider: OCRProvider | None = None,
+    vision_provider: VisionProvider | None = None,
 ) -> tuple[list[PageRecord], dict]:
-    """Extract and clean all pages from NCERT Mathematics PDFs."""
+    """Extract and clean all pages from NCERT Mathematics PDFs (with RapidOCR on sparse pages)."""
     allowed_classes = set(classes) if classes else None
     pdfs = discover_pdfs(data_dir, include_prelims=include_prelims)
     if allowed_classes is not None:
         pdfs = [item for item in pdfs if item[1].class_num in allowed_classes]
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    diagram_cache = DiagramCache(output_dir / "diagram_cache.json")
+    active_ocr = ocr_provider if ocr_provider is not None else (LocalRapidOCR() if enable_ocr else None)
+
     pages_out: list[PageRecord] = []
     manifest_books: list[dict] = []
 
     for pdf_path, meta in pdfs:
-        raw_pages = extract_pdf_pages(pdf_path)
+        raw_pages = extract_pdf_pages(
+            pdf_path,
+            ocr_provider=active_ocr,
+            vision_provider=vision_provider,
+            cache=diagram_cache,
+            enable_ocr=enable_ocr,
+            enable_vision=enable_vision,
+        )
         cleaned_pages = [clean_page_text(raw) for raw in raw_pages]
 
         first_non_empty = next((p for p in cleaned_pages if p), "")
@@ -353,6 +393,7 @@ def ingest_pdfs(
             }
         )
 
+    diagram_cache.save()
     pages_file = output_dir / "pages.jsonl"
     with pages_file.open("w", encoding="utf-8") as f:
         for rec in pages_out:

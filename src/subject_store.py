@@ -16,6 +16,7 @@ from src.chunker import ChunkRecord, build_chunks
 from src.config import Settings
 from src.indexer import SentenceTransformerEmbedder, TextEmbedder, build_hybrid_index
 from src.ingest import PageRecord, clean_page_text, extract_pdf_pages
+from src.ocr_vision import DiagramCache, LocalRapidOCR, OCRProvider, OpenRouterVisionDescriber, VisionProvider
 from src.rag import ChatCompleter, MathsRAGPipeline
 from src.retriever import CrossEncoderReranker, HybridRetriever, Reranker, clean_chapter_title
 
@@ -40,11 +41,15 @@ class SubjectStore:
         completer: ChatCompleter | None = None,
         cache: AnswerCache | None = None,
         reranker: Reranker | None = None,
+        ocr_provider: OCRProvider | None = None,
+        vision_provider: VisionProvider | None = None,
     ) -> None:
         self.settings = settings
         self._embedder = embedder
         self._reranker = reranker
         self._completer = completer
+        self._ocr_provider = ocr_provider
+        self._vision_provider = vision_provider
         self._cache = cache or AnswerCache(
             db_path=settings.cache_db_path,
             max_entries=settings.cache_max_entries,
@@ -70,6 +75,24 @@ class SubjectStore:
         if self._embedder is None:
             self._embedder = SentenceTransformerEmbedder(self.settings.embedding_model)
         return self._embedder
+
+    def get_ocr(self) -> OCRProvider | None:
+        if not self.settings.enable_ocr:
+            return None
+        if self._ocr_provider is None:
+            self._ocr_provider = LocalRapidOCR()
+        return self._ocr_provider
+
+    def get_vision(self) -> VisionProvider | None:
+        if not self.settings.enable_vision:
+            return None
+        if self._vision_provider is None and self.settings.openrouter_api_key:
+            self._vision_provider = OpenRouterVisionDescriber(
+                api_key=self.settings.openrouter_api_key,
+                base_url=self.settings.openrouter_base_url,
+                model=self.settings.vision_model,
+            )
+        return self._vision_provider
 
     def _build_pdf_map(self, data_dir: Path, root_dir: Path) -> dict[str, Path]:
         mapping: dict[str, Path] = {}
@@ -221,6 +244,10 @@ class SubjectStore:
         new_pages: list[PageRecord] = []
         new_books: list[dict] = []
 
+        diagram_cache = DiagramCache(data_dir / "diagram_cache.json")
+        ocr_prov = self.get_ocr()
+        vision_prov = self.get_vision()
+
         for raw_name, content in files:
             safe_name = sanitize_filename(raw_name)
             ext = Path(safe_name).suffix.lower()
@@ -230,7 +257,14 @@ class SubjectStore:
             target.write_bytes(content)
 
             if ext == ".pdf":
-                raw_pages = extract_pdf_pages(target)
+                raw_pages = extract_pdf_pages(
+                    target,
+                    ocr_provider=ocr_prov,
+                    vision_provider=vision_prov,
+                    cache=diagram_cache,
+                    enable_ocr=self.settings.enable_ocr,
+                    enable_vision=self.settings.enable_vision,
+                )
             else:
                 raw_pages = [content.decode("utf-8", errors="replace")]
 
@@ -273,6 +307,7 @@ class SubjectStore:
                 }
             )
 
+        diagram_cache.save()
         if not new_pages:
             raise ValueError("No readable text found in uploaded files.")
 

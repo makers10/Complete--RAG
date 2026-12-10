@@ -30,6 +30,9 @@ class Settings:
     uploads_dir: Path = PROJECT_ROOT / "uploads"
     reranker_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
     enable_reranker: bool = True
+    enable_ocr: bool = True
+    enable_vision: bool = False
+    vision_model: str = "nvidia/nemotron-3.5-super-vl:free"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -54,6 +57,9 @@ class Settings:
             uploads_dir=Path(os.getenv("UPLOADS_DIR", str(PROJECT_ROOT / "uploads"))),
             reranker_model=os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2").strip(),
             enable_reranker=os.getenv("ENABLE_RERANKER", "true").strip().lower() in {"1", "true", "yes"},
+            enable_ocr=os.getenv("ENABLE_OCR", "true").strip().lower() in {"1", "true", "yes"},
+            enable_vision=os.getenv("ENABLE_VISION", "false").strip().lower() in {"1", "true", "yes"},
+            vision_model=os.getenv("VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free").strip(),
         )
 
 

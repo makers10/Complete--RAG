@@ -10,17 +10,35 @@ from src.chunker import build_chunks
 from src.config import get_settings
 from src.indexer import build_hybrid_index
 from src.ingest import ingest_pdfs
+from src.ocr_vision import OpenRouterVisionDescriber
 from src.rag import MathsRAGPipeline
 
 
-def run_ingest(classes: list[int] | None = None, include_prelims: bool = False) -> dict:
+def run_ingest(
+    classes: list[int] | None = None,
+    include_prelims: bool = False,
+    enable_ocr: bool = True,
+    enable_vision: bool = False,
+) -> dict:
     settings = get_settings()
-    print(f"Scanning NCERT PDFs in: {settings.ncert_data_dir}")
+    vision = (
+        OpenRouterVisionDescriber(
+            api_key=settings.openrouter_api_key,
+            base_url=settings.openrouter_base_url,
+            model=settings.vision_model,
+        )
+        if enable_vision
+        else None
+    )
+    print(f"Scanning NCERT PDFs in: {settings.ncert_data_dir} (ocr={enable_ocr}, vision={enable_vision})")
     pages, manifest = ingest_pdfs(
         data_dir=settings.ncert_data_dir,
         output_dir=settings.processed_dir,
         classes=classes,
         include_prelims=include_prelims,
+        enable_ocr=enable_ocr,
+        enable_vision=enable_vision,
+        vision_provider=vision,
     )
     print(f"Extracted {len(pages)} pages across {manifest['total_pdfs']} PDFs.")
 
@@ -52,6 +70,8 @@ def main() -> None:
         action="store_true",
         help="Also index prelim/foreword PDFs (*ps.pdf)",
     )
+    p_ingest.add_argument("--no-ocr", action="store_true", help="Disable RapidOCR on scanned pages")
+    p_ingest.add_argument("--with-vision", action="store_true", help="Caption diagram pages via OpenRouter Vision")
 
     p_ask = sub.add_parser("ask", help="Ask a mathematics question")
     p_ask.add_argument("question", type=str, help="Question to ask")
@@ -66,7 +86,12 @@ def main() -> None:
     settings = get_settings()
 
     if args.command == "ingest":
-        run_ingest(classes=args.classes, include_prelims=args.include_prelims)
+        run_ingest(
+            classes=args.classes,
+            include_prelims=args.include_prelims,
+            enable_ocr=not args.no_ocr,
+            enable_vision=args.with_vision,
+        )
     elif args.command == "ask":
         rag = MathsRAGPipeline(settings)
         res = rag.ask(

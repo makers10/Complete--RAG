@@ -15,7 +15,8 @@ from src.cache import AnswerCache
 from src.chunker import build_chunks
 from src.config import Settings
 from src.indexer import build_hybrid_index
-from src.ingest import PageRecord, clean_page_text, normalize_math_glyphs, parse_ncert_filename
+from src.ingest import PageRecord, clean_page_text, extract_pdf_pages, normalize_math_glyphs, parse_ncert_filename
+from src.ocr_vision import DiagramCache, LocalRapidOCR, enrich_page_text
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever, clean_chapter_title, normalize_math_query
 from src.subject_store import SubjectStore
@@ -298,3 +299,87 @@ def test_eval_dataset_and_runner(tmp_path: Path):
     assert metrics["chapter_hit_rate"] == 1.0
     assert metrics["keyword_hit_rate"] == 1.0
     assert metrics["mrr"] == 1.0
+
+
+def test_ocr_and_vision_enrichment_and_cache(tmp_path: Path):
+    import io
+    import pymupdf
+    from PIL import Image, ImageDraw
+
+    cache = DiagramCache(tmp_path / "diagram_cache.json")
+
+    class FakeOCR:
+        def __init__(self):
+            self.calls = 0
+
+        def extract_text(self, png_bytes: bytes) -> str:
+            self.calls += 1
+            return "Scanned text: Triangle ABC has angle 90 degrees."
+
+    class FakeVision:
+        def __init__(self):
+            self.calls = 0
+
+        def describe_image(self, png_bytes: bytes) -> str:
+            self.calls += 1
+            return "Right-angled triangle ABC with hypotenuse AC."
+
+    ocr = FakeOCR()
+    vision = FakeVision()
+
+    enriched = enrich_page_text(
+        file_name="scan.pdf",
+        page_num=1,
+        cleaned_text="",
+        image_count=1,
+        render_png_fn=lambda dpi: b"fake-png",
+        ocr_provider=ocr,
+        vision_provider=vision,
+        cache=cache,
+        enable_ocr=True,
+        enable_vision=True,
+    )
+    assert "Triangle ABC" in enriched
+    assert "[Figure Description]" in enriched
+    assert ocr.calls == 1 and vision.calls == 1
+
+    # Second call hits DiagramCache without calling providers again
+    enriched2 = enrich_page_text(
+        file_name="scan.pdf",
+        page_num=1,
+        cleaned_text="",
+        image_count=1,
+        render_png_fn=lambda dpi: b"fake-png",
+        ocr_provider=ocr,
+        vision_provider=vision,
+        cache=cache,
+        enable_ocr=True,
+        enable_vision=True,
+    )
+    assert enriched2 == enriched
+    assert ocr.calls == 1 and vision.calls == 1
+    cache.save()
+    assert (tmp_path / "diagram_cache.json").exists()
+
+    # Real LocalRapidOCR smoke test on an image-only PDF page
+    img = Image.new("RGB", (500, 120), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((25, 40), "NCERT MATHS TEST 2026", fill="black")
+    img_buf = io.BytesIO()
+    img.save(img_buf, format="PNG")
+
+    scanned_pdf = tmp_path / "scanned_image_only.pdf"
+    doc = pymupdf.open()
+    page = doc.new_page(width=500, height=120)
+    page.insert_image(page.rect, stream=img_buf.getvalue())
+    doc.save(str(scanned_pdf))
+    doc.close()
+
+    extracted = extract_pdf_pages(
+        scanned_pdf,
+        ocr_provider=LocalRapidOCR(),
+        enable_ocr=True,
+        enable_vision=False,
+    )
+    assert len(extracted) == 1
+    assert "NCERT" in extracted[0].upper() or "2026" in extracted[0]
