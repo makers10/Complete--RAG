@@ -14,9 +14,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from src.config import PROJECT_ROOT, Settings, get_settings
+from src.ocr_vision import LocalRapidOCR, OpenRouterVisionDescriber, extract_question_from_image
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever
 from src.subject_store import ALLOWED_SUBJECTS, SubjectStore, export_notes_pdf
+
+ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 STATIC_DIR = PROJECT_ROOT / "static"
 SubjectType = Literal["mathematics", "science", "notes"]
@@ -52,6 +56,17 @@ class RetrieveRequest(BaseModel):
 class ExportPdfRequest(BaseModel):
     title: str = Field(default="NCERT Study Notes", min_length=1, max_length=160)
     items: list[dict] = Field(..., min_length=1, max_length=50)
+
+
+class QuizRequest(BaseModel):
+    topic: str = Field(..., min_length=2, max_length=500)
+    subject: SubjectType = "mathematics"
+    class_num: int | None = Field(default=None, ge=1, le=12)
+    class_mode: Literal["exact", "upto"] = "exact"
+    num_questions: int = Field(default=5, ge=3, le=10)
+    top_k: int = Field(default=6, ge=1, le=15)
+    model: str | None = None
+    include_answers: bool = True
 
 
 class AppState:
@@ -272,6 +287,69 @@ def export_study_pdf(req: ExportPdfRequest) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="NCERT_Study_Notes.pdf"'},
     )
+
+
+@app.post("/api/ocr-image")
+async def ocr_question_image(
+    file: UploadFile = File(...),
+    use_vision: bool = Form(True),
+) -> dict:
+    """Extract math/science question text from an uploaded or pasted image."""
+    ext = Path(file.filename or "photo.png").suffix.lower() or ".png"
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Unsupported image format. Upload PNG, JPG, or WebP.")
+    data = await file.read()
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be non-empty and <= 10 MB.")
+
+    settings = getattr(state, "settings", None) or get_settings()
+    ocr_provider = state.store.get_ocr() if state.store is not None else LocalRapidOCR()
+    if ocr_provider is None:
+        ocr_provider = LocalRapidOCR()
+
+    vision_provider = None
+    if use_vision and settings.openrouter_api_key:
+        vision_provider = (
+            state.store._vision_provider
+            if state.store is not None and state.store._vision_provider is not None
+            else OpenRouterVisionDescriber(
+                api_key=settings.openrouter_api_key,
+                base_url=settings.openrouter_base_url,
+                model=settings.vision_model,
+            )
+        )
+
+    result = extract_question_from_image(
+        image_bytes=data,
+        ocr_provider=ocr_provider,
+        vision_provider=vision_provider,
+    )
+    if not result["extracted_text"]:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not extract readable text from that image. Try a sharper crop or type the question.",
+        )
+    return result
+
+
+@app.post("/api/quiz")
+def create_interactive_quiz(req: QuizRequest) -> dict:
+    """Generate a structured interactive MCQ exam grounded in NCERT books/notes."""
+    rag = _get_rag(req.subject)
+    try:
+        return rag.generate_quiz(
+            topic=req.topic,
+            class_num=req.class_num,
+            class_mode=req.class_mode,
+            num_questions=req.num_questions,
+            top_k=req.top_k,
+            model=req.model,
+            include_answers=req.include_answers,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Quiz generation failed: {exc}") from exc
 
 
 @app.post("/api/retrieve")

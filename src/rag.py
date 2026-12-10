@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import asdict, dataclass
 from typing import Iterator, Protocol
@@ -138,6 +139,61 @@ def format_context(chunks: list[RetrievedChunk], max_chunks: int = 4, max_chars:
             f"Page {ch.page_num} | {ch.section_type} | File: {ch.file_name}] ---\n{snippet}"
         )
     return "\n\n".join(blocks)
+
+
+def parse_quiz_json(raw_text: str) -> list[dict]:
+    """Parse structured MCQ list from an LLM response (handles markdown code fences)."""
+    cleaned = raw_text.strip()
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, flags=re.IGNORECASE)
+    if fence:
+        cleaned = fence.group(1).strip()
+
+    start_obj = cleaned.find("{")
+    start_arr = cleaned.find("[")
+    if start_arr != -1 and (start_obj == -1 or start_arr < start_obj):
+        end_arr = cleaned.rfind("]")
+        if end_arr > start_arr:
+            cleaned = cleaned[start_arr : end_arr + 1]
+    elif start_obj != -1:
+        end_obj = cleaned.rfind("}")
+        if end_obj > start_obj:
+            cleaned = cleaned[start_obj : end_obj + 1]
+
+    try:
+        data = json.loads(cleaned)
+    except json.JSONDecodeError:
+        # Escape raw LaTeX backslashes (\frac, \theta, \sqrt) that are invalid JSON escapes
+        repaired = re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", cleaned)
+        data = json.loads(repaired)
+    raw_items = data.get("questions", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+
+    normalized: list[dict] = []
+    for idx, item in enumerate(raw_items, start=1):
+        if not isinstance(item, dict):
+            continue
+        q_text = str(item.get("question") or "").strip()
+        opts = [str(o).strip() for o in (item.get("options") or []) if str(o).strip()]
+        if not q_text or len(opts) < 2:
+            continue
+        while len(opts) < 4:
+            opts.append("None of the above")
+        opts = opts[:4]
+        try:
+            correct_idx = int(item.get("correct_index", 0))
+        except (TypeError, ValueError):
+            correct_idx = 0
+        correct_idx = max(0, min(3, correct_idx))
+        normalized.append(
+            {
+                "id": idx,
+                "question": q_text,
+                "options": opts,
+                "correct_index": correct_idx,
+                "explanation": str(item.get("explanation") or "Check the cited NCERT page.").strip(),
+                "citation": str(item.get("citation") or "").strip(),
+            }
+        )
+    return normalized
 
 
 def _key_terms(question: str) -> list[str]:
@@ -514,4 +570,71 @@ class MathsRAGPipeline:
             "model_used": chosen_model,
             "tutor_mode": tutor_mode,
             "cached": False,
+        }
+
+    def generate_quiz(
+        self,
+        topic: str,
+        class_num: int | None = None,
+        class_mode: str = "exact",
+        num_questions: int = 5,
+        top_k: int = 6,
+        model: str | None = None,
+        include_answers: bool = True,
+    ) -> dict:
+        """Retrieve textbook context and generate a structured MCQ exam payload."""
+        chunks, cross_class_note = self._retrieve_with_fallback(
+            question=topic,
+            class_num=class_num,
+            class_mode=class_mode,
+            top_k=top_k,
+            include_answers=include_answers,
+        )
+        if not chunks:
+            raise ValueError("No matching NCERT excerpts were found for that quiz topic.")
+
+        context_text = format_context(chunks, max_chunks=4, max_chars=950)
+        class_hint = f"Target Level: Class {class_num}" if class_num else "Target Level: Classes 1-12"
+        quiz_prompt = (
+            f"Create exactly {num_questions} conceptual and numerical MCQ questions grounded strictly in these excerpts.\n"
+            "Respond ONLY with valid JSON (no prose before or after) matching this exact schema:\n"
+            '{"questions":[{"question":"...","options":["opt A","opt B","opt C","opt D"],'
+            '"correct_index":0,"explanation":"1-sentence NCERT explanation","citation":"[Class X | Chapter | Page Y]"}]}\n'
+            "Use `$...$` for LaTeX math inside strings and properly escape backslashes (`\\\\`) in JSON."
+        )
+        messages = [
+            {"role": "system", "content": BASE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"{class_hint}{cross_class_note}\n\nExcerpts:\n{context_text}\n\nTopic: {topic}\n\n{quiz_prompt}",
+            },
+        ]
+
+        candidates = self._candidate_models(model)
+        last_err: Exception | None = None
+        questions: list[dict] = []
+        chosen_model = candidates[0]
+
+        for candidate in candidates:
+            try:
+                raw = self.completer.complete(messages=messages, model=candidate, temperature=0.2)
+                questions = parse_quiz_json(raw)
+                if not questions:
+                    raise ValueError(f"Model {candidate} returned zero parseable quiz questions.")
+                chosen_model = candidate
+                break
+            except Exception as exc:
+                last_err = exc
+                if not (_is_retryable_error(exc) or isinstance(exc, (ValueError, json.JSONDecodeError))):
+                    raise
+        else:
+            if last_err is not None:
+                raise last_err
+
+        return {
+            "subject": self.subject,
+            "topic": topic,
+            "model_used": chosen_model,
+            "questions": questions[:num_questions],
+            "sources": [asdict(ch) for ch in chunks],
         }

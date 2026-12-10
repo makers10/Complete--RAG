@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 from pathlib import Path
 from typing import Protocol
@@ -14,6 +15,12 @@ VISION_PROMPT = (
     "Concisely describe every diagram, geometric figure, clock, number line, fraction shading, "
     "chart, or table in plain text: include all vertex labels, measurements, numbers, equations, "
     "and relationships shown. Do not add fluff."
+)
+
+QUESTION_VISION_PROMPT = (
+    "Transcribe the math or science question shown in this image accurately as plain text/LaTeX ($...$). "
+    "Include all equations, numbers, options, and key labels from any diagram or figure. "
+    "Output ONLY the transcribed question ready for a student tutor to solve."
 )
 
 
@@ -142,7 +149,7 @@ class OpenRouterVisionDescriber:
             )
         return self._client
 
-    def describe_image(self, png_bytes: bytes) -> str:
+    def describe_image(self, png_bytes: bytes, prompt: str = VISION_PROMPT) -> str:
         client = self._get_client()
         if client is None or not png_bytes:
             return ""
@@ -157,7 +164,7 @@ class OpenRouterVisionDescriber:
                         {
                             "role": "user",
                             "content": [
-                                {"type": "text", "text": VISION_PROMPT},
+                                {"type": "text", "text": prompt},
                                 {"type": "image_url", "image_url": {"url": data_url}},
                             ],
                         }
@@ -215,3 +222,48 @@ def enrich_page_text(
             text = f"{text}\n\n[Figure Description]\n{vision_text}".strip()
 
     return text
+
+
+def _normalize_to_png(image_bytes: bytes) -> bytes:
+    """Convert uploaded PNG/JPEG/WebP bytes to normalized RGB PNG bytes."""
+    if not image_bytes:
+        return b""
+    try:
+        from PIL import Image
+
+        with Image.open(io.BytesIO(image_bytes)) as img:
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGB")
+            out = io.BytesIO()
+            img.save(out, format="PNG")
+            return out.getvalue()
+    except Exception:
+        return image_bytes
+
+
+def extract_question_from_image(
+    image_bytes: bytes,
+    ocr_provider: OCRProvider | None = None,
+    vision_provider: VisionProvider | None = None,
+) -> dict[str, str]:
+    """Extract question text & diagram context from a student photo/screenshot."""
+    png_bytes = _normalize_to_png(image_bytes)
+    ocr_text = ocr_provider.extract_text(png_bytes).strip() if ocr_provider is not None else ""
+
+    vision_text = ""
+    if vision_provider is not None:
+        try:
+            vision_text = vision_provider.describe_image(png_bytes, prompt=QUESTION_VISION_PROMPT).strip()
+        except TypeError:
+            vision_text = vision_provider.describe_image(png_bytes).strip()
+
+    if vision_text and ocr_text and len(ocr_text) >= 20 and vision_text.lower() not in ocr_text.lower():
+        extracted = f"{vision_text}\n\n[OCR Text: {ocr_text}]" if len(vision_text) < 60 else vision_text
+    else:
+        extracted = vision_text or ocr_text
+
+    return {
+        "extracted_text": extracted.strip(),
+        "ocr_text": ocr_text,
+        "vision_text": vision_text,
+    }
