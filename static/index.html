@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NCERT Maths RAG • Classes 1–12</title>
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -86,6 +86,27 @@
           />
           <button type="submit" class="orange-cta-btn">Ask &amp; Scroll ↓</button>
         </form>
+      </div>
+
+      <!-- Left-to-Right Quotes & Discoveries Slideshow -->
+      <div class="discovery-slideshow" id="discoverySlideshow" aria-label="Quotes and discoveries from scientists, physicists, and mathematicians">
+        <div class="discovery-head">
+          <div class="discovery-title-group">
+            <span class="discovery-badge">LEFT → RIGHT SHOWCASE</span>
+            <span class="discovery-caption">Quotes &amp; Breakthroughs by Mathematicians, Physicists &amp; Scientists</span>
+          </div>
+          <div class="discovery-controls">
+            <div class="discovery-filters" role="group" aria-label="Filter pioneers">
+              <button type="button" class="discovery-filter-btn active" data-filter="all">All</button>
+              <button type="button" class="discovery-filter-btn" data-filter="math">Mathematicians</button>
+              <button type="button" class="discovery-filter-btn" data-filter="science">Physicists &amp; Scientists</button>
+            </div>
+            <button type="button" id="slideshowToggleBtn" class="discovery-pause-btn">⏸ Pause</button>
+          </div>
+        </div>
+        <div class="discovery-viewport" id="discoveryViewport">
+          <div class="discovery-track" id="discoveryTrack"></div>
+        </div>
       </div>
 
       <div class="hero-bottom">
@@ -314,6 +335,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=7"></script>
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

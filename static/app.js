@@ -377,6 +377,7 @@
   heroMotionBtn.addEventListener("click", () => {
     motionPaused = !motionPaused;
     heroMotionBtn.textContent = motionPaused ? "Resume Animation" : "Pause Animation";
+    if (typeof syncSlideshowState === "function") syncSlideshowState();
   });
 
   // ==================== PAGE 2: TOPBAR LIVE TICKER & DIGIT STRIP ====================
@@ -1128,4 +1129,199 @@
       alert("Could not export PDF study notes.");
     }
   });
+
+  // ==================== LEFT-TO-RIGHT QUOTES & DISCOVERIES SLIDESHOW ====================
+  const discoveryTrack = document.getElementById("discoveryTrack");
+  const slideshowToggleBtn = document.getElementById("slideshowToggleBtn");
+  const filterButtons = Array.from(document.querySelectorAll(".discovery-filter-btn"));
+  const heroQuestionEl = document.getElementById("heroQuestionInput");
+
+  const DISCOVERY_QUOTES = [
+    {
+      name: "Aryabhata",
+      category: "math",
+      role: "Mathematician • 476–550 CE",
+      discovery: "Place-value decimal system, zero concept, Earth's rotation & sine (jya) tables",
+      quote: "Just as a person in a boat sees stationary trees moving backward, stationary stars appear to move westward.",
+    },
+    {
+      name: "Brahmagupta",
+      category: "math",
+      role: "Mathematician • 598–668 CE",
+      discovery: "Formal arithmetic rules for zero (0), negative numbers & cyclic quadrilateral area",
+      quote: "A number multiplied by zero is zero; a debt subtracted from zero becomes a fortune.",
+    },
+    {
+      name: "Euclid of Alexandria",
+      category: "math",
+      role: "Mathematician • c. 300 BCE",
+      discovery: "Axiomatic Euclidean Geometry, Elements & Euclid's Division Lemma",
+      quote: "There is no royal road to geometry.",
+    },
+    {
+      name: "Archimedes",
+      category: "science",
+      role: "Physicist & Math • c. 287–212 BCE",
+      discovery: "Archimedes' Principle of Buoyancy, Law of the Lever & precision bounds of π",
+      quote: "Give me a place to stand, and I shall move the Earth.",
+    },
+    {
+      name: "Sir Isaac Newton",
+      category: "science",
+      role: "Physicist & Math • 1643–1727",
+      discovery: "Calculus, Laws of Motion, Universal Gravitation & Binomial expansion",
+      quote: "If I have seen further, it is by standing on the shoulders of giants.",
+    },
+    {
+      name: "Leonhard Euler",
+      category: "math",
+      role: "Mathematician • 1707–1783",
+      discovery: "Euler's formula (e^(iπ) + 1 = 0), Graph Theory & notation f(x), e, Σ, i",
+      quote: "Nothing takes place in the world whose meaning is not that of some maximum or minimum.",
+    },
+    {
+      name: "Carl Friedrich Gauss",
+      category: "math",
+      role: "Mathematician • 1777–1855",
+      discovery: "Modular arithmetic, Normal distribution, Gauss's Law & Fundamental Theorem of Algebra",
+      quote: "Mathematics is the queen of the sciences, and number theory is the queen of mathematics.",
+    },
+    {
+      name: "Michael Faraday",
+      category: "science",
+      role: "Physicist • 1791–1867",
+      discovery: "Electromagnetic Induction, Electric Motor foundations & Laws of Electrolysis",
+      quote: "Nothing is too wonderful to be true, if it be consistent with the laws of nature.",
+    },
+    {
+      name: "Marie Curie",
+      category: "science",
+      role: "Physicist & Chemist • 1867–1934",
+      discovery: "Theory of Radioactivity & discovery of Polonium and Radium (2 Nobel Prizes)",
+      quote: "Nothing in life is to be feared, it is only to be understood.",
+    },
+    {
+      name: "Albert Einstein",
+      category: "science",
+      role: "Physicist • 1879–1955",
+      discovery: "Special & General Relativity, Photoelectric Effect & Mass–Energy Equivalence (E = mc²)",
+      quote: "Pure mathematics is, in its way, the poetry of logical ideas.",
+    },
+    {
+      name: "Srinivasa Ramanujan",
+      category: "math",
+      role: "Mathematician • 1887–1920",
+      discovery: "Infinite series for π, Partition functions, Mock Theta functions & 1729",
+      quote: "An equation for me has no meaning unless it expresses a thought of God.",
+    },
+    {
+      name: "C. V. Raman",
+      category: "science",
+      role: "Physicist • 1888–1970",
+      discovery: "Raman Effect — inelastic scattering of light (1930 Nobel Prize in Physics)",
+      quote: "Ask the right questions, and nature will open the doors to her secrets.",
+    },
+    {
+      name: "Emmy Noether",
+      category: "math",
+      role: "Mathematician • 1882–1935",
+      discovery: "Noether's Theorem (symmetry ↔ conservation laws) & modern Abstract Algebra",
+      quote: "My methods are really methods of working and thinking; they have crept in everywhere.",
+    },
+    {
+      name: "Ada Lovelace",
+      category: "math",
+      role: "Mathematician • 1815–1852",
+      discovery: "First published computer algorithm for Charles Babbage's Analytical Engine",
+      quote: "The Analytical Engine weaves algebraic patterns just as the Jacquard loom weaves flowers.",
+    },
+  ];
+
+  let slideshowPaused = false;
+  let activeDiscoveryFilter = "all";
+
+  function syncSlideshowState() {
+    if (!discoveryTrack) return;
+    const isPaused = motionPaused || slideshowPaused;
+    discoveryTrack.classList.toggle("paused", isPaused);
+    if (slideshowToggleBtn) {
+      slideshowToggleBtn.textContent = slideshowPaused ? "▶ Play" : "⏸ Pause";
+    }
+  }
+
+  function renderDiscoverySlideshow() {
+    if (!discoveryTrack) return;
+    const items = DISCOVERY_QUOTES.filter((item) =>
+      activeDiscoveryFilter === "all" ? true : item.category === activeDiscoveryFilter
+    );
+    const loopItems = [...items, ...items];
+    discoveryTrack.innerHTML = "";
+
+    loopItems.forEach((item) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "discovery-card";
+      card.title = `Click to ask about ${item.name}`;
+
+      const top = document.createElement("div");
+      top.className = "discovery-card-top";
+      const person = document.createElement("span");
+      person.className = "discovery-person";
+      person.textContent = item.name;
+      const role = document.createElement("span");
+      role.className = "discovery-role";
+      role.textContent = item.role;
+      top.append(person, role);
+
+      const inv = document.createElement("div");
+      inv.className = "discovery-invention";
+      const invLabel = document.createElement("strong");
+      invLabel.textContent = "Discovered / Invented: ";
+      inv.append(invLabel, document.createTextNode(item.discovery));
+
+      const quote = document.createElement("p");
+      quote.className = "discovery-quote";
+      quote.textContent = `“${item.quote}”`;
+
+      const hint = document.createElement("div");
+      hint.className = "discovery-card-hint";
+      const leftHint = document.createElement("span");
+      leftHint.textContent = item.category === "math" ? "Mathematics" : "Physics & Science";
+      const rightHint = document.createElement("span");
+      rightHint.textContent = "Click to ask in Tutor →";
+      hint.append(leftHint, rightHint);
+
+      card.append(top, inv, quote, hint);
+      card.addEventListener("click", () => {
+        if (!heroQuestionEl) return;
+        heroQuestionEl.value = `Explain ${item.name}'s discovery (${item.discovery}) in simple steps.`;
+        heroQuestionEl.focus();
+      });
+      discoveryTrack.appendChild(card);
+    });
+
+    // Keep uniform glide speed across All / Maths / Science filters
+    discoveryTrack.style.setProperty("--slide-duration", `${Math.max(28, items.length * 5.6)}s`);
+    discoveryTrack.style.animation = "none";
+    void discoveryTrack.offsetWidth;
+    discoveryTrack.style.animation = "";
+    syncSlideshowState();
+  }
+
+  if (slideshowToggleBtn) {
+    slideshowToggleBtn.addEventListener("click", () => {
+      slideshowPaused = !slideshowPaused;
+      syncSlideshowState();
+    });
+  }
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeDiscoveryFilter = btn.dataset.filter || "all";
+      filterButtons.forEach((b) => b.classList.toggle("active", b === btn));
+      renderDiscoverySlideshow();
+    });
+  });
+
+  renderDiscoverySlideshow();
 })();
