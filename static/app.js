@@ -43,41 +43,82 @@
   const cardData = {
     cardArithmetic: [
       "8 × 9 = 72  •  96 ÷ 8 = 12",
-      "15 + 27 = 42  •  81 − 34 = 47",
-      "14 × 6 = 84  •  144 ÷ 12 = 12",
-      "25 + 75 = 100  •  99 ÷ 9 = 11",
+      "LCM(a, b) × HCF(a, b) = a × b",
+      "a = bq + r  (0 ≤ r < b)",
+      "CI = P(1 + R/100)ⁿ − P",
+      "Sₙ = n/2 [2a + (n − 1)d]",
     ],
     cardFactors: [
-      "36 = 2² × 3²  •  Find x: 2x+4=14 ⇒ x=5",
-      "x² − 9 = (x − 3)(x + 3)",
+      "x = (−b ± √(b² − 4ac)) / 2a",
+      "x² − y² = (x − y)(x + y)",
+      "a³ + b³ = (a + b)(a² − ab + b²)",
+      "(a + b + c)² = a² + b² + c² + 2(ab+bc+ca)",
       "60 = 2² × 3 × 5  •  3x − 7 = 11 ⇒ x = 6",
-      "x² + 5x + 6 = (x + 2)(x + 3)",
     ],
     cardIntegration: [
-      "∫ x² dx = x³/3 + C",
-      "∫ sin x dx = −cos x + C",
-      "∫ eˣ dx = eˣ + C",
-      "∫₁² 2x dx = [x²]₁² = 3",
+      "∫ xⁿ dx = xⁿ⁺¹ / (n + 1) + C",
+      "d/dx (sin x) = cos x  •  ∫ cos x dx = sin x + C",
+      "∫ (1/x) dx = ln|x| + C",
+      "d/dx (u·v) = u·v' + v·u'",
+      "lim(x→0) (sin x / x) = 1",
     ],
     cardPnC: [
-      "⁵C₂ = 10  •  ⁵P₂ = 20",
       "ⁿCᵣ = n! / (r!(n − r)!)",
-      "⁶P₃ = 120  •  ⁶C₃ = 20",
-      "⁴P₄ = 4! = 24",
+      "ⁿPᵣ = n! / (n − r)!  •  ⁵P₂ = 20",
+      "(a + b)ⁿ = Σ ⁿCᵣ aⁿ⁻ʳ bʳ",
+      "ⁿCᵣ + ⁿCᵣ₋₁ = ⁿ⁺¹Cᵣ",
+      "Mean x̄ = Σ(fᵢxᵢ) / Σfᵢ",
     ],
     cardSquares: [
-      "12² = 144  •  5³ = 125",
-      "Perfect Squares: 1, 4, 9, 16, 25, 36",
-      "Perfect Cubes: 1, 8, 27, 64, 125, 216",
-      "15² = 225  •  √169 = 13",
+      "logₐ(xy) = logₐx + logₐy",
+      "aᵐ × aⁿ = aᵐ⁺ⁿ  •  (aᵐ)ⁿ = aᵐⁿ",
+      "12² = 144  •  5³ = 125  •  √169 = 13",
+      "e^(iπ) + 1 = 0  (Euler Identity)",
+      "|z| = √(x² + y²)  (Complex Modulus)",
     ],
     cardHappy: [
-      "19 → 1²+9²=82 → 8²+2²=68 → 100 → 1 ✓",
-      "7 → 49 → 97 → 130 → 10 → 1 ✓",
-      "23 → 2²+3²=13 → 1²+3²=10 → 1 ✓",
-      "Happy Nos: 1, 7, 10, 13, 19, 23, 28, 31",
+      "19 → 1²+9²=82 → 68 → 100 → 1 ✓",
+      "Fₙ = Fₙ₋₁ + Fₙ₋₂  (Fibonacci)",
+      "S∞ = a / (1 − r)  (|r| < 1)",
+      "aₙ = a + (n − 1)d  (AP Term)",
+      "aₙ = a·rⁿ⁻¹  (GP Term)",
+    ],
+    cardTrig: [
+      "sin²θ + cos²θ = 1",
+      "1 + tan²θ = sec²θ  •  1 + cot²θ = cosec²θ",
+      "sin 2θ = 2 sin θ cos θ",
+      "cos(A ± B) = cos A cos B ∓ sin A sin B",
+      "a / sin A = b / sin B = c / sin C",
+    ],
+    cardGeometry: [
+      "d = √((x₂ − x₁)² + (y₂ − y₁)²)",
+      "Heron Area = √(s(s−a)(s−b)(s−c))",
+      "Sphere Vol = ⁴⁄₃ πr³  •  SA = 4πr²",
+      "Cone Vol = ⅓ πr²h  •  CSA = πrl",
+      "Circle: (x − h)² + (y − k)² = r²",
+    ],
+    cardProbPhysics: [
+      "P(Eᵢ|A) = P(Eᵢ)P(A|Eᵢ) / Σ P(Eⱼ)P(A|Eⱼ)",
+      "det [[a,b],[c,d]] = ad − bc",
+      "a⃗ · b⃗ = |a⃗||b⃗| cos θ",
+      "F = G m₁m₂ / r²  •  E = mc²",
+      "v = u + at  •  V = I × R",
     ],
   };
+
+  Object.keys(cardData).forEach((id) => {
+    const card = document.getElementById(id);
+    if (!card) return;
+    card.title = "Click to ask about this formula";
+    card.addEventListener("click", () => {
+      const exprText = card.querySelector(".card-expr")?.textContent?.trim();
+      const input = document.getElementById("heroQuestionInput");
+      if (input && exprText) {
+        input.value = `Explain the formula "${exprText}" with a simple example.`;
+        input.focus();
+      }
+    });
+  });
 
   let cardStep = 0;
   function cycleHeroMath() {
@@ -117,8 +158,8 @@
   const OPS = ["+", "−", "×", "÷"];
   const SNAIL_TOKENS = [
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-    "1²=1", "2²=4", "3²=9", "4³=64", "∫x dx", "ⁿCᵣ", "ⁿPᵣ",
-    "Happy:19→1", "x²−4=(x−2)(x+2)", "φ≈1.618", "√144=12", "5!=120",
+    "sin²θ+cos²θ=1", "E=mc²", "d/dx(sin x)=cos x", "∫x dx", "ⁿCᵣ", "ⁿPᵣ",
+    "e^(iπ)+1=0", "V=⁴⁄₃πr³", "φ≈1.618", "√144=12", "log(ab)", "det=ad−bc",
   ];
 
   function rand(min, max) {
@@ -386,12 +427,13 @@
 
   const TICKER_POOL = [
     "Bayes: P(A|B) = P(B|A)P(A)/P(B)",
-    "∫ x² dx = x³/3 + C",
-    "⁵C₂ = 10 • ⁵P₂ = 20",
-    "Happy No: 19 → 82 → 68 → 100 → 1",
-    "12² = 144 • 5³ = 125",
-    "x² − 9 = (x − 3)(x + 3)",
-    "sin²θ + cos²θ = 1",
+    "Quadratic: x = (−b ± √(b²−4ac)) / 2a",
+    "Trig: sin²θ + cos²θ = 1 • sin 2θ = 2sinθcosθ",
+    "Calculus: ∫ xⁿ dx = xⁿ⁺¹/(n+1) + C",
+    "Binomial: (a+b)ⁿ = Σ ⁿCᵣ aⁿ⁻ʳ bʳ",
+    "Mensuration: Sphere V = ⁴⁄₃ πr³ • Cone V = ⅓ πr²h",
+    "Vectors & Physics: a⃗·b⃗ = |a⃗||b⃗|cosθ • E = mc²",
+    "Euler: e^(iπ) + 1 = 0 • det = ad − bc",
   ];
 
   function updateTicker() {
