@@ -383,3 +383,119 @@ def test_ocr_and_vision_enrichment_and_cache(tmp_path: Path):
     )
     assert len(extracted) == 1
     assert "NCERT" in extracted[0].upper() or "2026" in extracted[0]
+
+
+def test_interactive_quiz_and_ocr_image_endpoints(tmp_path: Path):
+    import io
+    import json
+    from fastapi.testclient import TestClient
+    from PIL import Image, ImageDraw
+    import app as web_app
+    from src.config import Settings
+    from src.ocr_vision import LocalRapidOCR, extract_question_from_image
+    from src.rag import MathsRAGPipeline, parse_quiz_json
+    from src.retriever import HybridRetriever
+    from src.chunker import ChunkRecord
+    from src.indexer import build_hybrid_index
+
+    # 1. Verify resilient LaTeX-in-JSON quiz parser
+    raw_llm_quiz = r"""```json
+    {
+      "questions": [
+        {
+          "question": "What is $\sqrt{16} + \frac{1}{2}$?",
+          "options": ["0", "4.5", "2", "\pi"],
+          "correct_index": 1,
+          "explanation": "Equals $4 + 0.5 = 4.5$ ($\sqrt{16} = 4$).",
+          "citation": "[Class 8 | Squares | Page 1]"
+        }
+      ]
+    }
+    ```"""
+    parsed = parse_quiz_json(raw_llm_quiz)
+    assert len(parsed) == 1
+    assert parsed[0]["correct_index"] == 1
+    assert parsed[0]["options"][1] == "4.5"
+    assert r"\frac" in parsed[0]["question"]
+
+    # 2. Verify POST /api/quiz endpoint with fake structured completer
+    class FakeQuizCompleter:
+        def complete(self, messages, model, temperature):
+            return json.dumps(
+                {
+                    "questions": [
+                        {
+                            "question": f"Sample Q{i} on Quadratic Formula",
+                            "options": ["Option A", "Option B", "Option C", "Option D"],
+                            "correct_index": i % 4,
+                            "explanation": "Derived from discriminant.",
+                            "citation": "[Class 10 | Quadratic Equations | Page 5]",
+                        }
+                        for i in range(1, 6)
+                    ]
+                }
+            )
+
+    embedder = HashEmbedder()
+    chunks = [
+        ChunkRecord(
+            chunk_id="q1",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=4,
+            chapter_title="Chapter 4: Quadratic Equations",
+            page_num=5,
+            file_name="jemh104.pdf",
+            section_type="concept",
+            text="Quadratic formula: x = (-b +/- sqrt(b^2 - 4ac)) / 2a.",
+            search_text="Class 10 | Chapter 4: Quadratic Equations | Page 5 | Quadratic formula discriminant",
+        )
+    ]
+    idx_dir = tmp_path / "idx"
+    data_dir = tmp_path / "data"
+    build_hybrid_index(chunks, index_dir=idx_dir, embedding_model_name="hash-test", embedder=embedder)
+    retriever = HybridRetriever(index_dir=idx_dir, embedding_model_name="hash-test", embedder=embedder)
+    settings = Settings(
+        openrouter_api_key="",
+        openrouter_model="openrouter/free",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        ncert_data_dir=tmp_path,
+        embedding_model="hash-test",
+        index_dir=idx_dir,
+        processed_dir=data_dir,
+        top_k=3,
+        cache_db_path=data_dir / "cache.db",
+    )
+    web_app.state.settings = settings
+    web_app.state.store = None
+    web_app.state.retriever = retriever
+    web_app.state.rag = MathsRAGPipeline(settings=settings, retriever=retriever, completer=FakeQuizCompleter())
+
+    client = TestClient(web_app.app)
+    quiz_res = client.post("/api/quiz", json={"topic": "Quadratic Equations", "class_num": 10, "num_questions": 5})
+    assert quiz_res.status_code == 200
+    assert len(quiz_res.json()["questions"]) == 5
+
+    # 3. Verify extract_question_from_image and POST /api/ocr-image
+    img = Image.new("RGB", (520, 120), "white")
+    draw = ImageDraw.Draw(img)
+    draw.text((24, 42), "SOLVE X + 5 = 12", fill="black")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    png_bytes = buf.getvalue()
+
+    res_ocr = extract_question_from_image(png_bytes, ocr_provider=LocalRapidOCR())
+    assert "SOLVE" in res_ocr["extracted_text"].upper() or "12" in res_ocr["extracted_text"]
+
+    bad_img = client.post("/api/ocr-image", files={"file": ("notes.txt", b"hello", "text/plain")})
+    assert bad_img.status_code == 400
+
+    good_img = client.post(
+        "/api/ocr-image",
+        data={"use_vision": "false"},
+        files={"file": ("problem.png", png_bytes, "image/png")},
+    )
+    assert good_img.status_code == 200
+    assert "extracted_text" in good_img.json()

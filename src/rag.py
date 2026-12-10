@@ -160,11 +160,11 @@ def parse_quiz_json(raw_text: str) -> list[dict]:
             cleaned = cleaned[start_obj : end_obj + 1]
 
     try:
-        data = json.loads(cleaned)
+        data = json.loads(cleaned, strict=False)
     except json.JSONDecodeError:
-        # Escape raw LaTeX backslashes (\frac, \theta, \sqrt) that are invalid JSON escapes
-        repaired = re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", cleaned)
-        data = json.loads(repaired)
+        # Escape raw LaTeX backslashes (\sqrt, \frac, \theta, \pi) while preserving JSON \n, \r, \uXXXX
+        repaired = re.sub(r'\\(?!["\\/nru]|(?:t|f|b)(?![a-zA-Z]))', r"\\\\", cleaned)
+        data = json.loads(repaired, strict=False)
     raw_items = data.get("questions", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
 
     normalized: list[dict] = []

@@ -431,12 +431,17 @@
   }
 
   function compileMathExpr(rawExpr) {
-    let s = rawExpr.replace(/\s+/g, "").toLowerCase();
+    let s = String(rawExpr || "").replace(/\s+/g, "").toLowerCase();
+    if (!s) return null;
     s = s.replace(/(\d)([a-z(])/g, "$1*$2");
-    s = s.replace(/\)\(/g, ")*(");
+    s = s.replace(/([a-z)])(\()/g, (m, prev, paren, offset, full) => {
+      const before = full.slice(Math.max(0, offset - 3), offset + 1);
+      if (/(sin|cos|tan|sqrt|abs|log|exp)$/.test(before)) return m;
+      return `${prev}*${paren}`;
+    });
     s = s.replace(/\^/g, "**");
-    if (!/^[0-9x+\-*/().,a-z]+$/.test(s)) return null;
-    const allowed = new Set(["x", "sin", "cos", "tan", "sqrt", "abs", "log", "exp", "pi", "e"]);
+    if (!/^[0-9a-z+\-*/().,]+$/.test(s)) return null;
+    const allowed = new Set(["x", "a", "b", "c", "sin", "cos", "tan", "sqrt", "abs", "log", "exp", "pi", "e"]);
     const idents = s.match(/[a-z]+/g) || [];
     if (idents.some((id) => !allowed.has(id))) return null;
     const jsExpr = s
@@ -450,8 +455,8 @@
       .replace(/\bpi\b/g, "Math.PI")
       .replace(/\be\b/g, "Math.E");
     try {
-      const fn = new Function("x", `return (${jsExpr});`);
-      fn(1);
+      const fn = new Function("x", "a", "b", "c", `return (${jsExpr});`);
+      fn(1, 1, 0, 0);
       return fn;
     } catch (_) {
       return null;
@@ -530,14 +535,19 @@
         <span>f(x) =</span>
         <input type="text" class="plot-expr-input" value="${escapeHtml(formula)}" />
         <button type="button" class="open-pdf-btn plot-redraw-btn">Plot</button>
+        <button type="button" class="open-pdf-btn plot-lab-btn">Open in Graph Lab ↗</button>
       </div>
       <canvas class="plot-canvas"></canvas>
     `;
     const input = box.querySelector(".plot-expr-input");
     const btn = box.querySelector(".plot-redraw-btn");
+    const labBtn = box.querySelector(".plot-lab-btn");
     const canvas = box.querySelector(".plot-canvas");
     const render = () => drawPlot(canvas, input.value);
     btn.addEventListener("click", render);
+    labBtn.addEventListener("click", () => {
+      if (typeof openGraphLabWith === "function") openGraphLabWith(input.value);
+    });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); render(); } });
     requestAnimationFrame(render);
     return box;
@@ -820,6 +830,12 @@
     const subj = subjectSelect.value || "mathematics";
     const classVal = classSelect.value ? Number(classSelect.value) : null;
     const tutorMode = tutorModeSelect.value;
+
+    if (tutorMode === "quiz") {
+      await runInteractiveQuiz(questionText, 5);
+      return;
+    }
+
     const classLabel = `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • ${tutorMode}`;
     appendUserMessage(questionText, classLabel);
 
@@ -831,7 +847,10 @@
     msgEl.innerHTML = `
       <div class="msg-meta">
         <span class="meta-label">${escapeHtml(subj.toUpperCase())} • ${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • Streaming...</span>
-        <span class="cat-slot"></span>
+        <div class="msg-meta-actions">
+          <button type="button" class="speak-btn hidden">🔊 Read Aloud</button>
+          <span class="cat-slot"></span>
+        </div>
       </div>
       <div class="cat-yawn-box">
         ${YAWNING_CAT_SVG}
@@ -848,6 +867,7 @@
 
     const metaLabel = msgEl.querySelector(".meta-label");
     const catSlot = msgEl.querySelector(".cat-slot");
+    const speakBtn = msgEl.querySelector(".speak-btn");
     const yawnBox = msgEl.querySelector(".cat-yawn-box");
     const answerBody = msgEl.querySelector(".answer-body");
     const sourcesContainer = msgEl.querySelector(".sources-container");
@@ -923,6 +943,11 @@
       metaLabel.textContent = metaSummary;
       renderMathIn(answerBody);
 
+      if (fullAnswer.trim() && speakBtn && "speechSynthesis" in window) {
+        speakBtn.classList.remove("hidden");
+        speakBtn.addEventListener("click", () => toggleReadAloud(speakBtn, fullAnswer));
+      }
+
       const plotFormula = extractPlotFormula(questionText + "\n" + fullAnswer);
       if (plotFormula) {
         msgEl.appendChild(createPlotCard(plotFormula));
@@ -986,6 +1011,7 @@
   });
 
   clearChatBtn.addEventListener("click", () => {
+    stopReadAloud();
     chatHistory = [];
     studySession = [];
     chatFeed.innerHTML = `
@@ -1129,6 +1155,674 @@
       alert("Could not export PDF study notes.");
     }
   });
+
+  // ==================== #7 VOICE INPUT & READ-ALOUD TUTOR ====================
+  const voiceMicBtn = document.getElementById("voiceMicBtn");
+  let activeSpeechBtn = null;
+  let activeRecognition = null;
+
+  function stopReadAloud() {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (activeSpeechBtn) {
+      activeSpeechBtn.classList.remove("speaking");
+      activeSpeechBtn.textContent = "🔊 Read Aloud";
+      activeSpeechBtn = null;
+    }
+  }
+
+  function cleanTextForSpeech(raw) {
+    return String(raw || "")
+      .replace(/\$\$([\s\S]*?)\$\$/g, " equation $1 ")
+      .replace(/\$([^$]+)\$/g, " $1 ")
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/[#*`>_~]/g, " ")
+      .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, "$1 divided by $2")
+      .replace(/\\sqrt\{([^}]+)\}/g, "square root of $1")
+      .replace(/\\(times|cdot)/g, " times ")
+      .replace(/\\div/g, " divided by ")
+      .replace(/\^2\b/g, " squared ")
+      .replace(/\^3\b/g, " cubed ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function toggleReadAloud(btn, rawText) {
+    if (!("speechSynthesis" in window)) return;
+    if (activeSpeechBtn === btn && window.speechSynthesis.speaking) {
+      stopReadAloud();
+      return;
+    }
+    stopReadAloud();
+    const utter = new SpeechSynthesisUtterance(cleanTextForSpeech(rawText));
+    utter.rate = 1.0;
+    utter.pitch = 1.0;
+    activeSpeechBtn = btn;
+    btn.classList.add("speaking");
+    btn.textContent = "⏹ Stop";
+    utter.onend = stopReadAloud;
+    utter.onerror = stopReadAloud;
+    window.speechSynthesis.speak(utter);
+  }
+
+  if (voiceMicBtn) {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      voiceMicBtn.title = "Voice recognition unavailable in this browser (try Chrome or Edge)";
+    }
+    voiceMicBtn.addEventListener("click", () => {
+      if (!SpeechRec) {
+        questionInput.placeholder = "Voice input requires Chrome or Edge Web Speech API.";
+        return;
+      }
+      if (activeRecognition) {
+        activeRecognition.stop();
+        return;
+      }
+      const rec = new SpeechRec();
+      rec.lang = "en-IN";
+      rec.interimResults = true;
+      rec.continuous = false;
+      const baseText = questionInput.value.trim();
+
+      rec.onstart = () => {
+        activeRecognition = rec;
+        voiceMicBtn.classList.add("listening");
+        voiceMicBtn.textContent = "⏹ Listening";
+      };
+      rec.onresult = (event) => {
+        const transcript = Array.from(event.results)
+          .map((r) => r[0].transcript)
+          .join(" ")
+          .trim();
+        questionInput.value = baseText ? `${baseText} ${transcript}` : transcript;
+      };
+      rec.onerror = () => {
+        voiceMicBtn.classList.remove("listening");
+        voiceMicBtn.textContent = "🎤 Voice";
+        activeRecognition = null;
+      };
+      rec.onend = () => {
+        voiceMicBtn.classList.remove("listening");
+        voiceMicBtn.textContent = "🎤 Voice";
+        activeRecognition = null;
+        questionInput.focus();
+      };
+      rec.start();
+    });
+  }
+
+  // ==================== #3 PHOTO / SCREENSHOT MATH SOLVER ====================
+  const imageAttachBtn = document.getElementById("imageAttachBtn");
+  const imageSolverInput = document.getElementById("imageSolverInput");
+  const imagePreviewBar = document.getElementById("imagePreviewBar");
+  const imagePreviewThumb = document.getElementById("imagePreviewThumb");
+  const imagePreviewName = document.getElementById("imagePreviewName");
+  const imageOcrStatus = document.getElementById("imageOcrStatus");
+  const clearImageBtn = document.getElementById("clearImageBtn");
+
+  function clearAttachedImage() {
+    if (imagePreviewBar) imagePreviewBar.classList.add("hidden");
+    if (imagePreviewThumb) imagePreviewThumb.src = "";
+    if (imageSolverInput) imageSolverInput.value = "";
+  }
+
+  async function processProblemImage(file) {
+    if (!file) return;
+    if (imagePreviewBar) {
+      imagePreviewThumb.src = URL.createObjectURL(file);
+      imagePreviewName.textContent = file.name || "pasted_problem.png";
+      imageOcrStatus.textContent = "Running RapidOCR + Vision extraction...";
+      imagePreviewBar.classList.remove("hidden");
+    }
+
+    const fd = new FormData();
+    fd.append("file", file, file.name || "problem.png");
+    fd.append("use_vision", "true");
+
+    try {
+      const res = await fetch("/api/ocr-image", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        imageOcrStatus.textContent = data.detail || "Could not extract text.";
+        return;
+      }
+      const existing = questionInput.value.trim();
+      questionInput.value = existing ? `${existing}\n${data.extracted_text}` : data.extracted_text;
+      imageOcrStatus.textContent = data.vision_text
+        ? "✓ Vision + OCR extracted into input! Review or click Solve →"
+        : "✓ OCR extracted into input! Review or click Solve →";
+      questionInput.focus();
+    } catch (_) {
+      imageOcrStatus.textContent = "Network error extracting image.";
+    }
+  }
+
+  if (imageAttachBtn && imageSolverInput) {
+    imageAttachBtn.addEventListener("click", () => imageSolverInput.click());
+    imageSolverInput.addEventListener("change", () => {
+      if (imageSolverInput.files && imageSolverInput.files[0]) {
+        processProblemImage(imageSolverInput.files[0]);
+      }
+    });
+  }
+  if (clearImageBtn) clearImageBtn.addEventListener("click", clearAttachedImage);
+
+  questionInput.addEventListener("paste", (e) => {
+    const items = e.clipboardData?.items || [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        const blob = item.getAsFile();
+        if (blob) {
+          e.preventDefault();
+          processProblemImage(blob);
+          break;
+        }
+      }
+    }
+  });
+
+  askForm.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    askForm.classList.add("drag-over");
+  });
+  askForm.addEventListener("dragleave", () => askForm.classList.remove("drag-over"));
+  askForm.addEventListener("drop", (e) => {
+    e.preventDefault();
+    askForm.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      processProblemImage(file);
+    }
+  });
+
+  // ==================== #4 INTERACTIVE CLICKABLE TIMED QUIZ SIMULATOR ====================
+  const startExamQuizBtn = document.getElementById("startExamQuizBtn");
+  const quizSetupModal = document.getElementById("quizSetupModal");
+  const closeQuizSetupModal = document.getElementById("closeQuizSetupModal");
+  const quizSetupForm = document.getElementById("quizSetupForm");
+  const quizTopicInput = document.getElementById("quizTopicInput");
+  const quizCountSelect = document.getElementById("quizCountSelect");
+
+  if (startExamQuizBtn && quizSetupModal) {
+    startExamQuizBtn.addEventListener("click", () => quizSetupModal.classList.remove("hidden"));
+    closeQuizSetupModal.addEventListener("click", () => quizSetupModal.classList.add("hidden"));
+    quizSetupModal.addEventListener("click", (e) => {
+      if (e.target === quizSetupModal) quizSetupModal.classList.add("hidden");
+    });
+    quizSetupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const topic = quizTopicInput.value.trim();
+      const count = Number(quizCountSelect.value || 5);
+      if (!topic) return;
+      quizSetupModal.classList.add("hidden");
+      await runInteractiveQuiz(topic, count);
+    });
+  }
+
+  async function runInteractiveQuiz(topic, numQuestions = 5) {
+    const subj = subjectSelect.value || "mathematics";
+    const classVal = classSelect.value ? Number(classSelect.value) : null;
+    appendUserMessage(`Start ${numQuestions}-MCQ Timed Exam: ${topic}`, `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • Interactive Exam`);
+
+    sendBtn.disabled = true;
+    sendBtn.querySelector("span").textContent = "Building Quiz...";
+
+    const msgEl = document.createElement("div");
+    msgEl.className = "msg assistant";
+    msgEl.innerHTML = `
+      <div class="msg-meta">
+        <span class="meta-label">Preparing ${numQuestions}-Question Timed NCERT Exam...</span>
+        <span class="cat-slot"></span>
+      </div>
+      <div class="cat-yawn-box">
+        ${YAWNING_CAT_SVG}
+        <div class="cat-yawn-text">
+          <strong>*Yawn...* Generating interactive MCQs from ${escapeHtml(subj)}...</strong>
+          <span>Your timer starts as soon as the questions appear!</span>
+        </div>
+      </div>
+      <div class="quiz-mount"></div>
+      <div class="sources-container"></div>
+    `;
+    chatFeed.appendChild(msgEl);
+    chatFeed.scrollTop = chatFeed.scrollHeight;
+
+    const metaLabel = msgEl.querySelector(".meta-label");
+    const catSlot = msgEl.querySelector(".cat-slot");
+    const yawnBox = msgEl.querySelector(".cat-yawn-box");
+    const quizMount = msgEl.querySelector(".quiz-mount");
+    const sourcesContainer = msgEl.querySelector(".sources-container");
+
+    try {
+      const res = await fetch("/api/quiz", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic,
+          subject: subj,
+          class_num: classVal,
+          class_mode: modeSelect.value,
+          num_questions: numQuestions,
+          top_k: 6,
+          model: modelSelect.value,
+          include_answers: includeAnswersEl.checked,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+      const questions = data.questions || [];
+      const sources = data.sources || [];
+      yawnBox.remove();
+      metaLabel.textContent = `${subj.toUpperCase()} • Interactive Exam (${questions.length} MCQs) • Model: ${data.model_used}`;
+      catSlot.innerHTML = `<span class="cat-big-eyes-badge">${BIG_EYES_CAT_SVG}<span>Exam Ready!</span></span>`;
+      sourcesContainer.innerHTML = buildSourcesHtml(sources);
+      wirePdfButtons(sourcesContainer);
+
+      renderQuizSimulator(quizMount, topic, questions);
+    } catch (err) {
+      yawnBox.remove();
+      metaLabel.textContent = "Quiz Error";
+      quizMount.innerHTML = `<p style="color:#f87171;">${escapeHtml(err.message || "Could not generate quiz.")}</p>`;
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.querySelector("span").textContent = "Solve";
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+  }
+
+  function renderQuizSimulator(mountEl, topic, questions) {
+    const selections = new Array(questions.length).fill(null);
+    let submitted = false;
+    let remainingSec = questions.length * 60;
+    const totalSec = remainingSec;
+    let timerPaused = false;
+
+    const letters = ["A", "B", "C", "D"];
+    const sim = document.createElement("div");
+    sim.className = "quiz-sim-card";
+
+    sim.innerHTML = `
+      <div class="quiz-sim-bar">
+        <div>
+          <strong>${escapeHtml(topic)}</strong>
+          <span class="quiz-progress" style="margin-left:10px;font-size:0.78rem;color:#a1a1aa;">0 / ${questions.length} answered</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="quiz-timer">05:00</span>
+          <button type="button" class="mini-link-btn quiz-pause-btn">Pause</button>
+          <button type="button" class="open-pdf-btn quiz-submit-btn">Submit Exam ✓</button>
+        </div>
+      </div>
+      <div class="quiz-questions-list" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="quiz-result-area"></div>
+    `;
+
+    const timerEl = sim.querySelector(".quiz-timer");
+    const progressEl = sim.querySelector(".quiz-progress");
+    const pauseBtn = sim.querySelector(".quiz-pause-btn");
+    const submitBtn = sim.querySelector(".quiz-submit-btn");
+    const listEl = sim.querySelector(".quiz-questions-list");
+    const resultEl = sim.querySelector(".quiz-result-area");
+
+    const formatTime = (sec) => {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    };
+    timerEl.textContent = formatTime(remainingSec);
+
+    const timerId = setInterval(() => {
+      if (submitted || timerPaused || !document.body.contains(sim)) {
+        if (!document.body.contains(sim)) clearInterval(timerId);
+        return;
+      }
+      remainingSec = Math.max(0, remainingSec - 1);
+      timerEl.textContent = formatTime(remainingSec);
+      timerEl.classList.toggle("urgent", remainingSec <= 60);
+      if (remainingSec === 0) finishExam();
+    }, 1000);
+
+    pauseBtn.addEventListener("click", () => {
+      if (submitted) return;
+      timerPaused = !timerPaused;
+      pauseBtn.textContent = timerPaused ? "Resume" : "Pause";
+    });
+
+    questions.forEach((q, qIdx) => {
+      const card = document.createElement("div");
+      card.className = "quiz-q-card";
+      card.innerHTML = `
+        <div class="quiz-q-title">Q${qIdx + 1}. ${escapeHtml(q.question)}</div>
+        <div class="quiz-options-grid">
+          ${q.options
+            .map(
+              (opt, oIdx) =>
+                `<button type="button" class="quiz-opt-btn" data-q="${qIdx}" data-o="${oIdx}"><strong>(${letters[oIdx]})</strong> ${escapeHtml(opt)}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="quiz-explanation hidden"></div>
+      `;
+      card.querySelectorAll(".quiz-opt-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          if (submitted) return;
+          const oIdx = Number(btn.dataset.o);
+          selections[qIdx] = oIdx;
+          card.querySelectorAll(".quiz-opt-btn").forEach((b, i) => b.classList.toggle("selected", i === oIdx));
+          const answeredCount = selections.filter((s) => s !== null).length;
+          progressEl.textContent = `${answeredCount} / ${questions.length} answered`;
+        });
+      });
+      listEl.appendChild(card);
+    });
+
+    function finishExam() {
+      if (submitted) return;
+      submitted = true;
+      clearInterval(timerId);
+      submitBtn.disabled = true;
+      pauseBtn.disabled = true;
+
+      let score = 0;
+      const wrongQs = [];
+      const cards = listEl.querySelectorAll(".quiz-q-card");
+
+      questions.forEach((q, qIdx) => {
+        const picked = selections[qIdx];
+        const card = cards[qIdx];
+        const btns = card.querySelectorAll(".quiz-opt-btn");
+        btns.forEach((b, oIdx) => {
+          b.disabled = true;
+          b.classList.remove("selected");
+          if (oIdx === q.correct_index) b.classList.add("correct");
+          else if (picked === oIdx) b.classList.add("wrong");
+        });
+
+        if (picked === q.correct_index) {
+          score += 1;
+        } else {
+          wrongQs.push(`Q${qIdx + 1}: ${q.question} (Correct: ${letters[q.correct_index]} - ${q.options[q.correct_index]})`);
+        }
+
+        const expEl = card.querySelector(".quiz-explanation");
+        expEl.innerHTML = `<strong>Answer: (${letters[q.correct_index]})</strong> — ${escapeHtml(q.explanation)} ${q.citation ? `<span style="color:#f87171;">${escapeHtml(q.citation)}</span>` : ""}`;
+        expEl.classList.remove("hidden");
+        renderMathIn(expEl);
+      });
+
+      const pct = Math.round((score / Math.max(1, questions.length)) * 100);
+      const elapsed = totalSec - remainingSec;
+      const badge = pct >= 80 ? "Mastered!" : pct >= 50 ? "Good Practice" : "Needs Revision";
+
+      resultEl.innerHTML = `
+        <div class="quiz-score-banner">
+          <div>Score: ${score} / ${questions.length} (${pct}%) • Time: ${formatTime(elapsed)} • <span style="color:#ffd700;">${badge}</span></div>
+          ${
+            wrongQs.length
+              ? `<button type="button" class="open-pdf-btn quiz-explain-wrong-btn">Explain Wrong Answers from NCERT →</button>`
+              : `<button type="button" class="open-pdf-btn quiz-retry-btn">Try Another 5-MCQ Set →</button>`
+          }
+        </div>
+      `;
+
+      const explainBtn = resultEl.querySelector(".quiz-explain-wrong-btn");
+      if (explainBtn) {
+        explainBtn.addEventListener("click", () => {
+          tutorModeSelect.value = "step_by_step";
+          submitQuestion(`Explain step-by-step why the answers are correct for these ${topic} questions:\n${wrongQs.join("\n")}`);
+        });
+      }
+      const retryBtn = resultEl.querySelector(".quiz-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => runInteractiveQuiz(topic, questions.length));
+      }
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    submitBtn.addEventListener("click", finishExam);
+    mountEl.appendChild(sim);
+    renderMathIn(sim);
+  }
+
+  // ==================== #6 SEPARATE INTERACTIVE GRAPH LAB ====================
+  const openGraphLabBtn = document.getElementById("openGraphLabBtn");
+  const graphLabModal = document.getElementById("graphLabModal");
+  const closeGraphLabModal = document.getElementById("closeGraphLabModal");
+  const labExprF = document.getElementById("labExprF");
+  const labExprG = document.getElementById("labExprG");
+  const labRangeSelect = document.getElementById("labRangeSelect");
+  const labSliderA = document.getElementById("labSliderA");
+  const labSliderB = document.getElementById("labSliderB");
+  const labSliderC = document.getElementById("labSliderC");
+  const labValA = document.getElementById("labValA");
+  const labValB = document.getElementById("labValB");
+  const labValC = document.getElementById("labValC");
+  const labShadeArea = document.getElementById("labShadeArea");
+  const labAreaMin = document.getElementById("labAreaMin");
+  const labAreaMax = document.getElementById("labAreaMax");
+  const graphLabCanvas = document.getElementById("graphLabCanvas");
+  const graphLabReadout = document.getElementById("graphLabReadout");
+
+  let labHoverPx = null;
+
+  function openGraphLabWith(expr) {
+    if (!graphLabModal) return;
+    if (expr && labExprF) labExprF.value = expr;
+    graphLabModal.classList.remove("hidden");
+    requestAnimationFrame(renderGraphLab);
+  }
+
+  function renderGraphLab() {
+    if (!graphLabCanvas) return;
+    const a = Number(labSliderA.value);
+    const b = Number(labSliderB.value);
+    const c = Number(labSliderC.value);
+    labValA.textContent = a.toFixed(1);
+    labValB.textContent = b.toFixed(1);
+    labValC.textContent = c.toFixed(1);
+
+    const fnF = compileMathExpr(labExprF.value);
+    const fnG = labExprG.value.trim() ? compileMathExpr(labExprG.value) : null;
+
+    const w = graphLabCanvas.clientWidth || 860;
+    const h = graphLabCanvas.clientHeight || 380;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    graphLabCanvas.width = Math.floor(w * dpr);
+    graphLabCanvas.height = Math.floor(h * dpr);
+    const ctx = graphLabCanvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const xMax = Number(labRangeSelect.value || 8);
+    const xMin = -xMax;
+    const aspect = h / Math.max(1, w);
+    const yMax = Math.max(4, Math.round(xMax * aspect * 10) / 10);
+    const yMin = -yMax;
+
+    const toPx = (x) => ((x - xMin) / (xMax - xMin)) * w;
+    const toPy = (y) => h - ((y - yMin) / (yMax - yMin)) * h;
+    const toWorldX = (px) => xMin + (px / w) * (xMax - xMin);
+
+    // Subtle grid
+    const step = xMax > 10 ? 2 : 1;
+    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = Math.ceil(xMin); x <= Math.floor(xMax); x += step) {
+      const px = toPx(x);
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    }
+    for (let y = Math.ceil(yMin); y <= Math.floor(yMax); y += step) {
+      const py = toPy(y);
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    }
+
+    // Axes & origin ticks
+    ctx.strokeStyle = "rgba(248, 113, 113, 0.48)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(0, toPy(0)); ctx.lineTo(w, toPy(0)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toPx(0), 0); ctx.lineTo(toPx(0), h); ctx.stroke();
+
+    // Optional shaded integral area under f(x)
+    let integralVal = null;
+    if (fnF && labShadeArea.checked) {
+      const x1 = Number(labAreaMin.value);
+      const x2 = Number(labAreaMax.value);
+      if (Number.isFinite(x1) && Number.isFinite(x2) && x2 > x1) {
+        const steps = 160;
+        const dx = (x2 - x1) / steps;
+        let areaSum = 0;
+        ctx.fillStyle = "rgba(239, 68, 68, 0.22)";
+        ctx.beginPath();
+        ctx.moveTo(toPx(x1), toPy(0));
+        for (let i = 0; i <= steps; i++) {
+          const xi = x1 + i * dx;
+          const yi = fnF(xi, a, b, c);
+          if (Number.isFinite(yi)) {
+            ctx.lineTo(toPx(xi), toPy(Math.max(yMin * 3, Math.min(yMax * 3, yi))));
+            if (i > 0) {
+              const prev = fnF(xi - dx, a, b, c);
+              if (Number.isFinite(prev)) areaSum += 0.5 * (prev + yi) * dx;
+            }
+          }
+        }
+        ctx.lineTo(toPx(x2), toPy(0));
+        ctx.closePath();
+        ctx.fill();
+        integralVal = areaSum;
+      }
+    }
+
+    const drawCurve = (fn, color) => {
+      if (!fn) return;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      let started = false;
+      for (let px = 0; px <= w; px += 2) {
+        const x = toWorldX(px);
+        let y;
+        try { y = fn(x, a, b, c); } catch (_) { y = NaN; }
+        if (!Number.isFinite(y) || Math.abs(y) > yMax * 5) {
+          started = false;
+          continue;
+        }
+        const py = toPy(y);
+        if (!started) { ctx.moveTo(px, py); started = true; }
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    };
+
+    drawCurve(fnF, "#ef4444");
+    drawCurve(fnG, "#ffd700");
+
+    // Detect roots f(x)=0 and intersections f(x)=g(x)
+    const roots = [];
+    const intersections = [];
+    if (fnF) {
+      const scanSamples = 400;
+      let prevX = xMin;
+      let prevF = fnF(prevX, a, b, c);
+      let prevD = fnG ? prevF - fnG(prevX, a, b, c) : NaN;
+      for (let i = 1; i <= scanSamples; i++) {
+        const x = xMin + (i / scanSamples) * (xMax - xMin);
+        const yF = fnF(x, a, b, c);
+        if (Number.isFinite(prevF) && Number.isFinite(yF) && prevF * yF <= 0 && Math.abs(yF - prevF) < yMax) {
+          const rx = prevX + (x - prevX) * (Math.abs(prevF) / (Math.abs(prevF) + Math.abs(yF) || 1));
+          if (!roots.length || Math.abs(rx - roots[roots.length - 1]) > 0.15) roots.push(rx);
+        }
+        if (fnG) {
+          const yG = fnG(x, a, b, c);
+          const d = yF - yG;
+          if (Number.isFinite(prevD) && Number.isFinite(d) && prevD * d <= 0 && Math.abs(d - prevD) < yMax) {
+            const ix = prevX + (x - prevX) * (Math.abs(prevD) / (Math.abs(prevD) + Math.abs(d) || 1));
+            const iy = fnF(ix, a, b, c);
+            if (Number.isFinite(iy) && (!intersections.length || Math.abs(ix - intersections[intersections.length - 1].x) > 0.15)) {
+              intersections.push({ x: ix, y: iy });
+            }
+          }
+          prevD = d;
+        }
+        prevX = x;
+        prevF = yF;
+      }
+    }
+
+    // Plot root & intersection markers
+    roots.slice(0, 6).forEach((rx) => {
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath(); ctx.arc(toPx(rx), toPy(0), 4.5, 0, Math.PI * 2); ctx.fill();
+    });
+    intersections.slice(0, 6).forEach((pt) => {
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath(); ctx.arc(toPx(pt.x), toPy(pt.y), 5.5, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Hover crosshair
+    const summaryParts = [];
+    if (labHoverPx !== null && fnF) {
+      const hx = toWorldX(labHoverPx);
+      const hyF = fnF(hx, a, b, c);
+      const hyG = fnG ? fnG(hx, a, b, c) : null;
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(labHoverPx, 0); ctx.lineTo(labHoverPx, h); ctx.stroke();
+      ctx.setLineDash([]);
+      if (Number.isFinite(hyF)) {
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath(); ctx.arc(labHoverPx, toPy(hyF), 5, 0, Math.PI * 2); ctx.fill();
+      }
+      if (hyG !== null && Number.isFinite(hyG)) {
+        ctx.fillStyle = "#ffd700";
+        ctx.beginPath(); ctx.arc(labHoverPx, toPy(hyG), 5, 0, Math.PI * 2); ctx.fill();
+      }
+      summaryParts.push(`Cursor x=${hx.toFixed(2)}, f(x)=${Number.isFinite(hyF) ? hyF.toFixed(2) : "undef"}${hyG !== null && Number.isFinite(hyG) ? `, g(x)=${hyG.toFixed(2)}` : ""}`);
+    }
+    if (roots.length) summaryParts.push(`Roots f(x)=0: [${roots.slice(0, 4).map((r) => r.toFixed(2)).join(", ")}]`);
+    if (intersections.length) summaryParts.push(`Intersections: [${intersections.slice(0, 3).map((p) => `(${p.x.toFixed(2)}, ${p.y.toFixed(2)})`).join(", ")}]`);
+    if (integralVal !== null) summaryParts.push(`∫f(x)dx ≈ ${integralVal.toFixed(3)}`);
+    graphLabReadout.textContent = summaryParts.join("  •  ") || "Hover canvas to inspect coordinates • Red = f(x), Gold = g(x)";
+  }
+
+  if (openGraphLabBtn && graphLabModal) {
+    openGraphLabBtn.addEventListener("click", () => openGraphLabWith());
+    closeGraphLabModal.addEventListener("click", () => graphLabModal.classList.add("hidden"));
+    graphLabModal.addEventListener("click", (e) => {
+      if (e.target === graphLabModal) graphLabModal.classList.add("hidden");
+    });
+
+    [labExprF, labExprG, labRangeSelect, labSliderA, labSliderB, labSliderC, labShadeArea, labAreaMin, labAreaMax].forEach((el) => {
+      if (el) el.addEventListener("input", renderGraphLab);
+    });
+
+    document.querySelectorAll(".lab-preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        labExprF.value = btn.dataset.f || "x^2 - 4";
+        labExprG.value = btn.dataset.g || "";
+        labSliderA.value = btn.dataset.a ?? "1";
+        labSliderB.value = btn.dataset.b ?? "0";
+        labSliderC.value = btn.dataset.c ?? "0";
+        labShadeArea.checked = btn.dataset.area === "1";
+        renderGraphLab();
+      });
+    });
+
+    graphLabCanvas.addEventListener("mousemove", (e) => {
+      const rect = graphLabCanvas.getBoundingClientRect();
+      labHoverPx = e.clientX - rect.left;
+      renderGraphLab();
+    });
+    graphLabCanvas.addEventListener("mouseleave", () => {
+      labHoverPx = null;
+      renderGraphLab();
+    });
+    window.addEventListener("resize", () => {
+      if (!graphLabModal.classList.contains("hidden")) renderGraphLab();
+    });
+  }
 
   // ==================== BIG TRANSLUCENT BACKGROUND LEFT-TO-RIGHT QUOTES & DISCOVERIES ====================
   const bgDiscoveryBackdrop = document.getElementById("bgDiscoveryBackdrop");

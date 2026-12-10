@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NCERT Maths RAG • Classes 1–12</title>
-  <link rel="stylesheet" href="/static/styles.css?v=9" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -206,6 +206,8 @@
         <div class="action-grid">
           <button id="openSyllabusBtn" class="ghost-btn" type="button">Browse Syllabus</button>
           <button id="openUploadBtn" class="ghost-btn" type="button">+ Upload PDF/Notes</button>
+          <button id="openGraphLabBtn" class="ghost-btn" type="button">📈 Graph Lab</button>
+          <button id="startExamQuizBtn" class="ghost-btn" type="button">🎯 Exam Quiz</button>
           <button id="exportMdBtn" class="ghost-btn" type="button">Export .md</button>
           <button id="exportPdfBtn" class="ghost-btn" type="button">Export PDF</button>
         </div>
@@ -241,11 +243,25 @@
           </div>
         </section>
 
+        <div id="imagePreviewBar" class="image-preview-bar hidden">
+          <img id="imagePreviewThumb" src="" alt="Attached math problem preview" />
+          <div class="image-preview-info">
+            <span id="imagePreviewName">problem.png</span>
+            <small id="imageOcrStatus">Extracting text...</small>
+          </div>
+          <button type="button" id="clearImageBtn" class="mini-link-btn">✕ Remove</button>
+        </div>
+
         <form class="composer" id="askForm">
+          <div class="composer-tools">
+            <input type="file" id="imageSolverInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden />
+            <button type="button" id="imageAttachBtn" class="tool-icon-btn" title="Upload or Ctrl+V paste photo of a math/science problem">📷 Photo</button>
+            <button type="button" id="voiceMicBtn" class="tool-icon-btn" title="Speak your question via microphone">🎤 Voice</button>
+          </div>
           <textarea
             id="questionInput"
             rows="3"
-            placeholder="Ask a theorem, follow-up ('explain step 2 simpler'), plot y = x^2 - 4, or NCERT Ex 8.3..."
+            placeholder="Ask, paste screenshot (Ctrl+V), or click Voice — e.g. Quadratic Formula, NCERT Ex 8.3..."
             required
           ></textarea>
           <button type="submit" id="sendBtn">
@@ -315,6 +331,93 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=9"></script>
+  <!-- SEPARATE INTERACTIVE GRAPH LAB MODAL -->
+  <div id="graphLabModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="graphLabTitle">
+    <div class="pdf-modal-box modal-graph-lab">
+      <div class="pdf-modal-head">
+        <span id="graphLabTitle">Interactive Graph Lab • Dual Curves, Parameter Sliders &amp; Calculus Area</span>
+        <button id="closeGraphLabModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="graph-lab-body">
+        <div class="graph-lab-controls">
+          <div class="graph-presets">
+            <button type="button" class="mini-link-btn lab-preset-btn" data-f="a*x^2 + b*x + c" data-g="0" data-a="1" data-b="0" data-c="-4" data-area="0">Quadratic Roots</button>
+            <button type="button" class="mini-link-btn lab-preset-btn" data-f="a*x + b" data-g="-x + c" data-a="2" data-b="-1" data-c="3" data-area="0">Linear Intersection</button>
+            <button type="button" class="mini-link-btn lab-preset-btn" data-f="a*sin(b*x)" data-g="cos(x) + c" data-a="2" data-b="1" data-c="0" data-area="0">Trig Waves</button>
+            <button type="button" class="mini-link-btn lab-preset-btn" data-f="0.25*x^2 + c" data-g="x + 1" data-a="1" data-b="0" data-c="0" data-area="1">Area &amp; Tangent</button>
+          </div>
+
+          <div class="graph-eq-row">
+            <label class="eq-badge eq-f" for="labExprF">f(x) =</label>
+            <input type="text" id="labExprF" value="a*x^2 + b*x + c" />
+            <label class="eq-badge eq-g" for="labExprG">g(x) =</label>
+            <input type="text" id="labExprG" value="x + 1" placeholder="Optional second curve" />
+            <select id="labRangeSelect" aria-label="Axis range">
+              <option value="5">Range [-5, 5]</option>
+              <option value="8" selected>Range [-8, 8]</option>
+              <option value="14">Range [-14, 14]</option>
+            </select>
+          </div>
+
+          <div class="graph-sliders-grid">
+            <label class="slider-item">
+              <span>a = <strong id="labValA">1.0</strong></span>
+              <input type="range" id="labSliderA" min="-5" max="5" step="0.1" value="1" />
+            </label>
+            <label class="slider-item">
+              <span>b = <strong id="labValB">0.0</strong></span>
+              <input type="range" id="labSliderB" min="-5" max="5" step="0.1" value="0" />
+            </label>
+            <label class="slider-item">
+              <span>c = <strong id="labValC">-4.0</strong></span>
+              <input type="range" id="labSliderC" min="-5" max="5" step="0.1" value="-4" />
+            </label>
+            <div class="slider-item area-controls">
+              <label class="area-check"><input type="checkbox" id="labShadeArea" /> Shade ∫ f(x) dx</label>
+              <div class="area-bounds">
+                <input type="number" id="labAreaMin" value="0" step="0.5" title="Lower limit x1" />
+                <span>to</span>
+                <input type="number" id="labAreaMax" value="3" step="0.5" title="Upper limit x2" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="graph-canvas-wrap">
+          <canvas id="graphLabCanvas"></canvas>
+        </div>
+
+        <div class="graph-lab-readout" id="graphLabReadout">
+          Hover canvas to inspect coordinates • Golden dots mark f(x)=0 roots &amp; f(x)=g(x) intersections
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TIMED EXAM QUIZ SETUP MODAL -->
+  <div id="quizSetupModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="quizSetupTitle">
+    <div class="pdf-modal-box modal-small">
+      <div class="pdf-modal-head">
+        <span id="quizSetupTitle">Start Interactive Timed Exam Quiz</span>
+        <button id="closeQuizSetupModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <form id="quizSetupForm" class="upload-form">
+        <div class="control-group">
+          <label for="quizTopicInput">Chapter or Topic</label>
+          <input type="text" id="quizTopicInput" class="dark-text-input" value="Quadratic Equations and Discriminant" required />
+        </div>
+        <div class="control-group">
+          <label for="quizCountSelect">Questions &amp; Timer</label>
+          <select id="quizCountSelect">
+            <option value="5" selected>5 MCQs • 5 Minutes</option>
+            <option value="8">8 MCQs • 8 Minutes</option>
+          </select>
+        </div>
+        <button type="submit" class="orange-cta-btn">Launch Interactive Exam →</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>
