@@ -601,6 +601,7 @@
   const questionInput = document.getElementById("questionInput");
   const sendBtn = document.getElementById("sendBtn");
   const subjectSelect = document.getElementById("subjectSelect");
+  const languageSelect = document.getElementById("languageSelect");
   const classSelect = document.getElementById("classSelect");
   const tutorModeSelect = document.getElementById("tutorModeSelect");
   const modeSelect = document.getElementById("modeSelect");
@@ -932,6 +933,7 @@
           model: modelSelect.value,
           include_answers: includeAnswersEl.checked,
           tutor_mode: tutorMode,
+          language: languageSelect ? languageSelect.value : "english",
           history: chatHistory.slice(-6),
         }),
       });
@@ -1122,7 +1124,10 @@
   uploadForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const files = uploadFiles.files;
-    if (!files || !files.length) return;
+    if (!files || !files.length) {
+      uploadStatus.textContent = "Select .pdf, .txt, or .md files first (or enter a folder path below).";
+      return;
+    }
     const fd = new FormData();
     fd.append("subject", uploadSubject.value);
     fd.append("class_num", uploadClass.value);
@@ -1238,6 +1243,7 @@
     }
     stopReadAloud();
     const utter = new SpeechSynthesisUtterance(cleanTextForSpeech(rawText));
+    utter.lang = languageSelect && languageSelect.value === "hindi" ? "hi-IN" : "en-IN";
     utter.rate = 1.0;
     utter.pitch = 1.0;
     activeSpeechBtn = btn;
@@ -1263,7 +1269,7 @@
         return;
       }
       const rec = new SpeechRec();
-      rec.lang = "en-IN";
+      rec.lang = languageSelect && languageSelect.value === "hindi" ? "hi-IN" : "en-IN";
       rec.interimResults = true;
       rec.continuous = false;
       const baseText = questionInput.value.trim();
@@ -1507,6 +1513,7 @@
           top_k: 6,
           model: modelSelect.value,
           include_answers: includeAnswersEl.checked,
+          language: languageSelect ? languageSelect.value : "english",
         }),
       });
       const data = await res.json();
@@ -1520,7 +1527,7 @@
       sourcesContainer.innerHTML = buildSourcesHtml(sources);
       wirePdfButtons(sourcesContainer);
 
-      renderQuizSimulator(quizMount, topic, questions);
+      renderQuizSimulator(quizMount, topic, questions, subj, classVal);
     } catch (err) {
       yawnBox.remove();
       metaLabel.textContent = "Quiz Error";
@@ -1532,7 +1539,7 @@
     }
   }
 
-  function renderQuizSimulator(mountEl, topic, questions) {
+  function renderQuizSimulator(mountEl, topic, questions, subj = "mathematics", classVal = null) {
     const selections = new Array(questions.length).fill(null);
     let submitted = false;
     let remainingSec = questions.length * 60;
@@ -1655,6 +1662,18 @@
       const pct = Math.round((score / Math.max(1, questions.length)) * 100);
       const elapsed = totalSec - remainingSec;
       const badge = pct >= 80 ? "Mastered!" : pct >= 50 ? "Good Practice" : "Needs Revision";
+
+      fetch("/api/mastery/record", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: subj || "mathematics",
+          class_num: classVal,
+          topic,
+          correct_count: score,
+          total_count: questions.length,
+        }),
+      }).catch(() => {});
 
       resultEl.innerHTML = `
         <div class="quiz-score-banner">
@@ -1920,6 +1939,305 @@
     });
     window.addEventListener("resize", () => {
       if (!graphLabModal.classList.contains("hidden")) renderGraphLab();
+    });
+  }
+
+  // ==================== BULK FOLDER INGEST, GRADER, MASTERY, WORKSHEET & BOTS/PWA ====================
+  const folderPathInput = document.getElementById("folderPathInput");
+  const folderIngestBtn = document.getElementById("folderIngestBtn");
+  if (folderIngestBtn && folderPathInput) {
+    folderIngestBtn.addEventListener("click", async () => {
+      const folderPath = folderPathInput.value.trim();
+      if (!folderPath) {
+        uploadStatus.textContent = "Enter a local folder path first.";
+        return;
+      }
+      folderIngestBtn.disabled = true;
+      uploadStatus.textContent = "Scanning folder & building hybrid index (this may take a moment)...";
+      try {
+        const res = await fetch("/api/ingest-folder", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject: uploadSubject.value,
+            folder_path: folderPath,
+            default_class: Number(uploadClass.value || 10),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          uploadStatus.textContent = data.detail || "Bulk ingestion failed.";
+        } else {
+          uploadStatus.textContent = `Indexed ${data.uploaded_files} file(s) → ${data.total_chunks} chunks in '${data.subject}'!`;
+          subjectSelect.value = data.subject;
+          chatHistory = [];
+          await loadHealth();
+        }
+      } catch (_) {
+        uploadStatus.textContent = "Network error during folder ingest.";
+      } finally {
+        folderIngestBtn.disabled = false;
+      }
+    });
+  }
+
+  // CBSE Handwritten Answer Sheet Grader
+  const openGraderBtn = document.getElementById("openGraderBtn");
+  const graderModal = document.getElementById("graderModal");
+  const closeGraderModal = document.getElementById("closeGraderModal");
+  const graderForm = document.getElementById("graderForm");
+  const graderQuestionInput = document.getElementById("graderQuestionInput");
+  const graderMaxMarks = document.getElementById("graderMaxMarks");
+  const graderPhotoInput = document.getElementById("graderPhotoInput");
+  const graderTextInput = document.getElementById("graderTextInput");
+  const graderSubmitBtn = document.getElementById("graderSubmitBtn");
+  const graderResultArea = document.getElementById("graderResultArea");
+
+  if (openGraderBtn && graderModal) {
+    openGraderBtn.addEventListener("click", () => graderModal.classList.remove("hidden"));
+    closeGraderModal.addEventListener("click", () => graderModal.classList.add("hidden"));
+    graderModal.addEventListener("click", (e) => {
+      if (e.target === graderModal) graderModal.classList.add("hidden");
+    });
+
+    graderForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = graderPhotoInput.files?.[0];
+      const text = graderTextInput.value.trim();
+      if (!file && !text) {
+        graderResultArea.innerHTML = "<p style='color:#f87171;'>Upload an answer photo or enter steps to grade.</p>";
+        graderResultArea.classList.remove("hidden");
+        return;
+      }
+      graderSubmitBtn.disabled = true;
+      graderResultArea.innerHTML = "<p style='color:#fde68a;'>Reading student solution &amp; checking NCERT marking scheme...</p>";
+      graderResultArea.classList.remove("hidden");
+
+      const fd = new FormData();
+      if (file) fd.append("file", file, file.name);
+      fd.append("student_text", text);
+      fd.append("question", graderQuestionInput.value.trim());
+      fd.append("max_marks", graderMaxMarks.value);
+      fd.append("subject", subjectSelect.value || "mathematics");
+      if (classSelect.value) fd.append("class_num", classSelect.value);
+      fd.append("language", languageSelect ? languageSelect.value : "english");
+      fd.append("model", modelSelect.value);
+
+      try {
+        const res = await fetch("/api/grade-answer", { method: "POST", body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+        graderResultArea.innerHTML = `
+          <div class="grade-score-card">
+            <div>
+              <strong>CBSE Examiner Verdict: ${escapeHtml(data.verdict)}</strong>
+              <div style="font-size:0.78rem;color:#a1a1aa;margin-top:3px;">${escapeHtml(data.examiner_tip || "")}</div>
+            </div>
+            <div class="grade-marks-badge">${escapeHtml(data.awarded_marks)} / ${escapeHtml(data.max_marks)}</div>
+          </div>
+          ${data.steps_correct?.length ? `<div class="grade-list-box"><strong style="color:#4ade80;">✓ Steps Correct</strong><ul>${data.steps_correct.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul></div>` : ""}
+          ${data.marks_deducted?.length ? `<div class="grade-list-box"><strong style="color:#f87171;">✕ Where Marks Were Deducted</strong><ul>${data.marks_deducted.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul></div>` : ""}
+          <div class="grade-list-box">
+            <strong>Full-Marks NCERT Model Solution</strong>
+            <div class="answer-body grader-model-ans" style="margin-top:6px;">${formatAnswerHtml(data.model_answer || "")}</div>
+          </div>
+          ${buildSourcesHtml(data.sources || [])}
+        `;
+        renderMathIn(graderResultArea);
+        wirePdfButtons(graderResultArea);
+      } catch (err) {
+        graderResultArea.innerHTML = `<p style='color:#f87171;'>${escapeHtml(err.message || "Grading failed.")}</p>`;
+      } finally {
+        graderSubmitBtn.disabled = false;
+      }
+    });
+  }
+
+  // Mastery Heatmap & Adaptive Weak-Topic Revision
+  const openMasteryBtn = document.getElementById("openMasteryBtn");
+  const masteryModal = document.getElementById("masteryModal");
+  const closeMasteryModal = document.getElementById("closeMasteryModal");
+  const masteryBody = document.getElementById("masteryBody");
+
+  async function loadMasteryModal() {
+    masteryBody.innerHTML = "Loading your mastery heatmap...";
+    masteryModal.classList.remove("hidden");
+    try {
+      const res = await fetch("/api/mastery");
+      const data = await res.json();
+      const topics = data.topics || [];
+      const rec = data.recommended_topic;
+      masteryBody.innerHTML = `
+        <div class="mastery-kpis">
+          <div class="mastery-kpi"><strong>${escapeHtml(data.streak_days)} 🔥</strong><span>Day Streak</span></div>
+          <div class="mastery-kpi"><strong>${escapeHtml(data.overall_accuracy)}%</strong><span>Overall Accuracy</span></div>
+          <div class="mastery-kpi"><strong>${escapeHtml(data.total_questions)}</strong><span>MCQs Solved</span></div>
+        </div>
+        ${
+          rec
+            ? `<div class="grade-score-card">
+                <div>
+                  <strong>Recommended Weak-Topic Revision</strong>
+                  <div style="font-size:0.8rem;color:#fecaca;">${escapeHtml(rec.topic)} (${escapeHtml(rec.subject)} • ${escapeHtml(rec.accuracy)}% accuracy)</div>
+                </div>
+                <button type="button" id="reviseWeakBtn" class="open-pdf-btn">Start 5-MCQ Revision →</button>
+              </div>`
+            : `<p style="color:#a1a1aa;font-size:0.86rem;">Complete any Exam Quiz to populate your chapter heatmap and study streak.</p>`
+        }
+        ${topics
+          .map(
+            (t) => `<div class="heatmap-row">
+              <div style="display:flex;justify-content:space-between;font-size:0.84rem;">
+                <strong>${escapeHtml(t.topic)} <small style="color:#a1a1aa;">(${escapeHtml(t.subject)}${t.class_num ? ` Cl.${t.class_num}` : ""})</small></strong>
+                <span>${escapeHtml(t.accuracy)}% (${escapeHtml(t.total_correct)}/${escapeHtml(t.total_questions)})</span>
+              </div>
+              <div class="heatmap-bar-bg"><div class="heatmap-bar-fill ${escapeHtml(t.band)}" style="width:${Math.min(100, t.accuracy)}%;"></div></div>
+            </div>`
+          )
+          .join("")}
+      `;
+      const reviseBtn = document.getElementById("reviseWeakBtn");
+      if (reviseBtn && rec) {
+        reviseBtn.addEventListener("click", () => {
+          masteryModal.classList.add("hidden");
+          if (rec.subject) subjectSelect.value = rec.subject;
+          if (rec.class_num) classSelect.value = String(rec.class_num);
+          runInteractiveQuiz(rec.topic, 5);
+        });
+      }
+    } catch (_) {
+      masteryBody.innerHTML = "<p style='color:#f87171;'>Failed to load mastery data.</p>";
+    }
+  }
+
+  if (openMasteryBtn && masteryModal) {
+    openMasteryBtn.addEventListener("click", loadMasteryModal);
+    closeMasteryModal.addEventListener("click", () => masteryModal.classList.add("hidden"));
+    masteryModal.addEventListener("click", (e) => {
+      if (e.target === masteryModal) masteryModal.classList.add("hidden");
+    });
+  }
+
+  // Teacher Question Paper & Solution Key Generator
+  const openWorksheetBtn = document.getElementById("openWorksheetBtn");
+  const worksheetModal = document.getElementById("worksheetModal");
+  const closeWorksheetModal = document.getElementById("closeWorksheetModal");
+  const worksheetForm = document.getElementById("worksheetForm");
+  const wsTopicsInput = document.getElementById("wsTopicsInput");
+  const wsMcqCount = document.getElementById("wsMcqCount");
+  const wsShortCount = document.getElementById("wsShortCount");
+  const wsLongCount = document.getElementById("wsLongCount");
+  const wsDifficulty = document.getElementById("wsDifficulty");
+  const wsGenerateBtn = document.getElementById("wsGenerateBtn");
+  const wsResultArea = document.getElementById("wsResultArea");
+
+  async function downloadWsPdf(worksheet, includeSolutions, filename) {
+    const res = await fetch("/api/worksheet/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ worksheet, include_solutions: includeSolutions }),
+    });
+    if (!res.ok) throw new Error("PDF render failed");
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (openWorksheetBtn && worksheetModal) {
+    openWorksheetBtn.addEventListener("click", () => worksheetModal.classList.remove("hidden"));
+    closeWorksheetModal.addEventListener("click", () => worksheetModal.classList.add("hidden"));
+    worksheetModal.addEventListener("click", (e) => {
+      if (e.target === worksheetModal) worksheetModal.classList.add("hidden");
+    });
+
+    worksheetForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      wsGenerateBtn.disabled = true;
+      wsResultArea.innerHTML = "<p style='color:#fde68a;'>Generating NCERT Question Paper &amp; Solution Key...</p>";
+      wsResultArea.classList.remove("hidden");
+
+      try {
+        const res = await fetch("/api/worksheet", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topics: wsTopicsInput.value.trim(),
+            subject: subjectSelect.value || "mathematics",
+            class_num: classSelect.value ? Number(classSelect.value) : null,
+            num_mcq: Number(wsMcqCount.value || 0),
+            num_short: Number(wsShortCount.value || 0),
+            num_long: Number(wsLongCount.value || 0),
+            difficulty: wsDifficulty.value,
+            model: modelSelect.value,
+            language: languageSelect ? languageSelect.value : "english",
+          }),
+        });
+        const ws = await res.json();
+        if (!res.ok) throw new Error(ws.detail || `HTTP ${res.status}`);
+
+        wsResultArea.innerHTML = `
+          <div class="grade-score-card">
+            <div>
+              <strong>${escapeHtml(ws.title)}</strong>
+              <div style="font-size:0.78rem;color:#a1a1aa;">${ws.questions.length} Questions • Max Marks: ${ws.max_marks}</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="dlWsQuestionsBtn" class="open-pdf-btn">Question Paper PDF ↓</button>
+              <button type="button" id="dlWsSolutionsBtn" class="open-pdf-btn">Solution Key PDF ↓</button>
+            </div>
+          </div>
+          <div class="grade-list-box">
+            ${ws.questions.slice(0, 6).map((q, i) => `<p style="margin-bottom:5px;"><strong>Q${i + 1} [${escapeHtml(q.section)} • ${q.marks}m]:</strong> ${escapeHtml(q.question)}</p>`).join("")}
+          </div>
+        `;
+        renderMathIn(wsResultArea);
+        document.getElementById("dlWsQuestionsBtn").addEventListener("click", () => downloadWsPdf(ws, false, "NCERT_Question_Paper.pdf"));
+        document.getElementById("dlWsSolutionsBtn").addEventListener("click", () => downloadWsPdf(ws, true, "NCERT_Solution_Key.pdf"));
+      } catch (err) {
+        wsResultArea.innerHTML = `<p style='color:#f87171;'>${escapeHtml(err.message || "Worksheet generation failed.")}</p>`;
+      } finally {
+        wsGenerateBtn.disabled = false;
+      }
+    });
+  }
+
+  // Telegram / WhatsApp Bot Modal & Installable PWA
+  const openBotsModalBtn = document.getElementById("openBotsModalBtn");
+  const botsModal = document.getElementById("botsModal");
+  const closeBotsModal = document.getElementById("closeBotsModal");
+  const installPwaBtn = document.getElementById("installPwaBtn");
+  const pwaStatusText = document.getElementById("pwaStatusText");
+  let deferredInstallPrompt = null;
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (pwaStatusText) pwaStatusText.textContent = "App ready to install on this device.";
+  });
+  if (openBotsModalBtn && botsModal) {
+    openBotsModalBtn.addEventListener("click", () => botsModal.classList.remove("hidden"));
+    closeBotsModal.addEventListener("click", () => botsModal.classList.add("hidden"));
+    botsModal.addEventListener("click", (e) => {
+      if (e.target === botsModal) botsModal.classList.add("hidden");
+    });
+  }
+  if (installPwaBtn) {
+    installPwaBtn.addEventListener("click", async () => {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+      } else if (pwaStatusText) {
+        pwaStatusText.textContent = "Use your browser menu (Install App / Add to Home Screen) to install.";
+      }
     });
   }
 

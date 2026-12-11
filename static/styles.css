@@ -1707,3 +1707,112 @@ html, body {
   border-radius: 9px;
   padding: 7px 11px;
 }
+
+/* ==================== GRADER, MASTERY HEATMAP, WORKSHEET & BOTS ==================== */
+.grader-result {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.grade-score-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(153, 27, 27, 0.42), rgba(14, 14, 18, 0.94));
+  border: 1px solid var(--border-strong);
+}
+
+.grade-marks-badge {
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #ffd700;
+}
+
+.grade-list-box {
+  background: #09090d;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 0.85rem;
+}
+
+.grade-list-box ul {
+  margin: 6px 0 0 18px;
+}
+
+.mastery-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mastery-kpi {
+  background: #09090d;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.mastery-kpi strong {
+  display: block;
+  font-size: 1.25rem;
+  color: #ffd700;
+}
+
+.mastery-kpi span {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.heatmap-row {
+  background: #09090d;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.heatmap-bar-bg {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.heatmap-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.heatmap-bar-fill.mastered { background: #22c55e; }
+.heatmap-bar-fill.improving { background: #eab308; }
+.heatmap-bar-fill.needs_work { background: #ef4444; }
+
+.bot-info-card {
+  background: #09090d;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bot-info-card code {
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.16);
+  padding: 2px 6px;
+  border-radius: 5px;
+  width: fit-content;
+}

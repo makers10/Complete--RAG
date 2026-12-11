@@ -48,6 +48,17 @@ TUTOR_MODE_INSTRUCTIONS = {
     ),
 }
 
+LANGUAGE_INSTRUCTIONS = {
+    "english": "Explain clearly in natural, student-friendly English.",
+    "hinglish": (
+        "Explain warmly in everyday Hinglish (natural mix of Roman-script Hindi + English words like "
+        "'Dekho', 'Iska matlab hai', 'Ab step 2 mein'), while keeping all technical NCERT terms and LaTeX formulas exact."
+    ),
+    "hindi": (
+        "Explain clearly in simple Hindi using Devanagari script (हिंदी), while keeping NCERT symbols and LaTeX math formulas (`$...$`, `$$...$$`) exact."
+    ),
+}
+
 BASE_SYSTEM_PROMPT = """You are a friendly, expert NCERT & Study Tutor for Classes 1 to 12.
 Answer the student's question strictly using the provided textbook/notes excerpts and prior conversation context.
 
@@ -141,8 +152,8 @@ def format_context(chunks: list[RetrievedChunk], max_chunks: int = 4, max_chars:
     return "\n\n".join(blocks)
 
 
-def parse_quiz_json(raw_text: str) -> list[dict]:
-    """Parse structured MCQ list from an LLM response (handles markdown code fences)."""
+def _load_llm_json(raw_text: str) -> dict | list:
+    """Extract and parse JSON from an LLM output, repairing fences and raw LaTeX backslashes."""
     cleaned = raw_text.strip()
     fence = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, flags=re.IGNORECASE)
     if fence:
@@ -160,11 +171,15 @@ def parse_quiz_json(raw_text: str) -> list[dict]:
             cleaned = cleaned[start_obj : end_obj + 1]
 
     try:
-        data = json.loads(cleaned, strict=False)
+        return json.loads(cleaned, strict=False)
     except json.JSONDecodeError:
-        # Escape raw LaTeX backslashes (\sqrt, \frac, \theta, \pi) while preserving JSON \n, \r, \uXXXX
         repaired = re.sub(r'\\(?!["\\/nru]|(?:t|f|b)(?![a-zA-Z]))', r"\\\\", cleaned)
-        data = json.loads(repaired, strict=False)
+        return json.loads(repaired, strict=False)
+
+
+def parse_quiz_json(raw_text: str) -> list[dict]:
+    """Parse structured MCQ list from an LLM response."""
+    data = _load_llm_json(raw_text)
     raw_items = data.get("questions", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
 
     normalized: list[dict] = []
@@ -300,9 +315,14 @@ class MathsRAGPipeline:
         cross_class_note: str,
         tutor_mode: str,
         history: list[dict[str, str]] | None = None,
+        language: str = "english",
     ) -> list[dict[str, str]]:
         mode_guide = TUTOR_MODE_INSTRUCTIONS.get(tutor_mode, TUTOR_MODE_INSTRUCTIONS["simple"])
-        system_content = f"{BASE_SYSTEM_PROMPT}\nSubject Focus: {self.subject.title()}\n\n{mode_guide}"
+        lang_guide = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["english"])
+        system_content = (
+            f"{BASE_SYSTEM_PROMPT}\nSubject Focus: {self.subject.title()}\n"
+            f"Language Requirement: {lang_guide}\n\n{mode_guide}"
+        )
         messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
 
         if history:
@@ -343,6 +363,7 @@ class MathsRAGPipeline:
         tutor_mode: str = "simple",
         history: list[dict[str, str]] | None = None,
         use_cache: bool = True,
+        language: str = "english",
     ) -> RAGResponse:
         k = top_k or self.settings.top_k
         candidates = self._candidate_models(model)
@@ -359,6 +380,7 @@ class MathsRAGPipeline:
                 include_answers=include_answers,
                 model=primary_model,
                 subject=self.subject,
+                language=language,
             )
             hit = self.cache.get(cache_key)
             if hit is not None:
@@ -396,6 +418,7 @@ class MathsRAGPipeline:
             cross_class_note=cross_class_note,
             tutor_mode=tutor_mode,
             history=history,
+            language=language,
         )
 
         last_err: Exception | None = None
@@ -451,6 +474,7 @@ class MathsRAGPipeline:
         tutor_mode: str = "simple",
         history: list[dict[str, str]] | None = None,
         use_cache: bool = True,
+        language: str = "english",
     ) -> Iterator[dict]:
         """Yield `sources` immediately (~57ms), then stream `token` chunks, then `done`."""
         k = top_k or self.settings.top_k
@@ -468,6 +492,7 @@ class MathsRAGPipeline:
                 include_answers=include_answers,
                 model=primary_model,
                 subject=self.subject,
+                language=language,
             )
             hit = self.cache.get(cache_key)
             if hit is not None:
@@ -515,6 +540,7 @@ class MathsRAGPipeline:
             cross_class_note=cross_class_note,
             tutor_mode=tutor_mode,
             history=history,
+            language=language,
         )
 
         supports_stream = hasattr(self.completer, "stream")
@@ -572,6 +598,27 @@ class MathsRAGPipeline:
             "cached": False,
         }
 
+    def _complete_json_with_fallback(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None,
+        validator,
+    ) -> tuple[dict | list, str]:
+        candidates = self._candidate_models(model)
+        last_err: Exception | None = None
+        for candidate in candidates:
+            try:
+                raw = self.completer.complete(messages=messages, model=candidate, temperature=0.2)
+                parsed = validator(raw)
+                return parsed, candidate
+            except Exception as exc:
+                last_err = exc
+                if not (_is_retryable_error(exc) or isinstance(exc, (ValueError, json.JSONDecodeError))):
+                    raise
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError("No candidate models available.")
+
     def generate_quiz(
         self,
         topic: str,
@@ -581,6 +628,7 @@ class MathsRAGPipeline:
         top_k: int = 6,
         model: str | None = None,
         include_answers: bool = True,
+        language: str = "english",
     ) -> dict:
         """Retrieve textbook context and generate a structured MCQ exam payload."""
         chunks, cross_class_note = self._retrieve_with_fallback(
@@ -595,8 +643,10 @@ class MathsRAGPipeline:
 
         context_text = format_context(chunks, max_chunks=4, max_chars=950)
         class_hint = f"Target Level: Class {class_num}" if class_num else "Target Level: Classes 1-12"
+        lang_guide = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["english"])
         quiz_prompt = (
             f"Create exactly {num_questions} conceptual and numerical MCQ questions grounded strictly in these excerpts.\n"
+            f"Language: {lang_guide}\n"
             "Respond ONLY with valid JSON (no prose before or after) matching this exact schema:\n"
             '{"questions":[{"question":"...","options":["opt A","opt B","opt C","opt D"],'
             '"correct_index":0,"explanation":"1-sentence NCERT explanation","citation":"[Class X | Chapter | Page Y]"}]}\n'
@@ -610,31 +660,168 @@ class MathsRAGPipeline:
             },
         ]
 
-        candidates = self._candidate_models(model)
-        last_err: Exception | None = None
-        questions: list[dict] = []
-        chosen_model = candidates[0]
+        def _validate_quiz(raw: str) -> list[dict]:
+            items = parse_quiz_json(raw)
+            if not items:
+                raise ValueError("Model returned zero parseable quiz questions.")
+            return items
 
-        for candidate in candidates:
-            try:
-                raw = self.completer.complete(messages=messages, model=candidate, temperature=0.2)
-                questions = parse_quiz_json(raw)
-                if not questions:
-                    raise ValueError(f"Model {candidate} returned zero parseable quiz questions.")
-                chosen_model = candidate
-                break
-            except Exception as exc:
-                last_err = exc
-                if not (_is_retryable_error(exc) or isinstance(exc, (ValueError, json.JSONDecodeError))):
-                    raise
-        else:
-            if last_err is not None:
-                raise last_err
-
+        questions, chosen_model = self._complete_json_with_fallback(messages, model, _validate_quiz)
         return {
             "subject": self.subject,
             "topic": topic,
             "model_used": chosen_model,
             "questions": questions[:num_questions],
+            "sources": [asdict(ch) for ch in chunks],
+        }
+
+    def grade_answer_sheet(
+        self,
+        student_work: str,
+        question: str = "",
+        max_marks: int = 4,
+        class_num: int | None = None,
+        class_mode: str = "exact",
+        top_k: int = 6,
+        model: str | None = None,
+        language: str = "english",
+    ) -> dict:
+        """Grade a student's extracted solution step-by-step against NCERT marking standards."""
+        search_query = f"{question} {student_work}".strip()[:400]
+        chunks, cross_class_note = self._retrieve_with_fallback(
+            question=search_query,
+            class_num=class_num,
+            class_mode=class_mode,
+            top_k=top_k,
+            include_answers=True,
+        )
+        context_text = format_context(chunks, max_chunks=4, max_chars=900) if chunks else "No matching excerpts."
+        lang_guide = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["english"])
+        grade_prompt = (
+            f"Act as a strict but helpful CBSE Board Examiner grading a {max_marks}-mark answer.\n"
+            f"Language: {lang_guide}\n"
+            "Evaluate the student's steps using NCERT marking rules (step marks for given/formula, substitution, final value & units).\n"
+            "Respond ONLY with valid JSON matching this schema:\n"
+            f'{{"awarded_marks": 2.5, "max_marks": {max_marks}, "verdict": "Partially Correct", '
+            '"steps_correct": ["..."], "marks_deducted": ["(-1 mark) ..."], '
+            '"examiner_tip": "...", "model_answer": "Full step-by-step LaTeX NCERT solution"}}'
+        )
+        q_line = f"Original Question: {question}\n" if question.strip() else ""
+        messages = [
+            {"role": "system", "content": BASE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": (
+                    f"{q_line}Maximum Marks: {max_marks}{cross_class_note}\n\n"
+                    f"Student's Transcribed Solution:\n{student_work}\n\n"
+                    f"NCERT Reference Excerpts:\n{context_text}\n\n{grade_prompt}"
+                ),
+            },
+        ]
+
+        def _validate_grade(raw: str) -> dict:
+            data = _load_llm_json(raw)
+            if not isinstance(data, dict) or "awarded_marks" not in data:
+                raise ValueError("Invalid grader JSON schema.")
+            awarded = max(0.0, min(float(max_marks), float(data.get("awarded_marks", 0))))
+            return {
+                "awarded_marks": round(awarded, 2),
+                "max_marks": int(max_marks),
+                "verdict": str(data.get("verdict") or "Evaluated"),
+                "steps_correct": [str(s) for s in (data.get("steps_correct") or [])],
+                "marks_deducted": [str(s) for s in (data.get("marks_deducted") or [])],
+                "examiner_tip": str(data.get("examiner_tip") or ""),
+                "model_answer": str(data.get("model_answer") or ""),
+            }
+
+        graded, chosen_model = self._complete_json_with_fallback(messages, model, _validate_grade)
+        return {
+            **graded,
+            "subject": self.subject,
+            "extracted_work": student_work,
+            "model_used": chosen_model,
+            "sources": [asdict(ch) for ch in chunks],
+        }
+
+    def generate_worksheet(
+        self,
+        topics: str,
+        class_num: int | None = None,
+        num_mcq: int = 4,
+        num_short: int = 3,
+        num_long: int = 2,
+        difficulty: str = "board",
+        top_k: int = 8,
+        model: str | None = None,
+        language: str = "english",
+    ) -> dict:
+        """Generate a structured printable Question Paper + Step-by-Step Teacher Solution Key."""
+        chunks, cross_class_note = self._retrieve_with_fallback(
+            question=topics,
+            class_num=class_num,
+            class_mode="exact",
+            top_k=top_k,
+            include_answers=True,
+        )
+        if not chunks:
+            raise ValueError("No matching NCERT excerpts were found for those worksheet chapters/topics.")
+
+        context_text = format_context(chunks, max_chunks=5, max_chars=850)
+        total_qs = num_mcq + num_short + num_long
+        lang_guide = LANGUAGE_INSTRUCTIONS.get(language, LANGUAGE_INSTRUCTIONS["english"])
+        ws_prompt = (
+            f"Create an NCERT exam worksheet on [{topics}] ({difficulty} difficulty) with exactly {total_qs} questions:\n"
+            f"- {num_mcq} MCQs (Section A, 1 mark each, with 4 options)\n"
+            f"- {num_short} Short Answer questions (Section B, 2-3 marks each)\n"
+            f"- {num_long} Long Answer / Case questions (Section C, 4-5 marks each)\n"
+            f"Language: {lang_guide}\n"
+            "Respond ONLY with valid JSON matching this schema:\n"
+            '{"title":"...","questions":[{"section":"Section A (MCQ)","marks":1,'
+            '"question":"...","options":["...","...","...","..."],"answer":"Step-by-step answer","citation":"Class X | Ch | p.Y"}]}'
+        )
+        class_hint = f"Class {class_num}" if class_num else "Classes 1-12"
+        messages = [
+            {"role": "system", "content": BASE_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"Level: {class_hint}{cross_class_note}\n\nNCERT Excerpts:\n{context_text}\n\n{ws_prompt}",
+            },
+        ]
+
+        def _validate_ws(raw: str) -> dict:
+            data = _load_llm_json(raw)
+            raw_qs = data.get("questions", []) if isinstance(data, dict) else (data if isinstance(data, list) else [])
+            if not raw_qs:
+                raise ValueError("Model returned zero worksheet questions.")
+            qs: list[dict] = []
+            max_marks = 0
+            for item in raw_qs:
+                if not isinstance(item, dict) or not str(item.get("question") or "").strip():
+                    continue
+                marks = max(1, min(6, int(item.get("marks") or 1)))
+                max_marks += marks
+                qs.append(
+                    {
+                        "section": str(item.get("section") or "Section"),
+                        "marks": marks,
+                        "question": str(item.get("question") or "").strip(),
+                        "options": [str(o) for o in (item.get("options") or [])][:4],
+                        "answer": str(item.get("answer") or "").strip(),
+                        "citation": str(item.get("citation") or "").strip(),
+                    }
+                )
+            if not qs:
+                raise ValueError("No valid worksheet questions parsed.")
+            return {
+                "title": str((data.get("title") if isinstance(data, dict) else None) or f"NCERT Worksheet: {topics}"),
+                "max_marks": max_marks,
+                "questions": qs,
+            }
+
+        ws, chosen_model = self._complete_json_with_fallback(messages, model, _validate_ws)
+        return {
+            **ws,
+            "subject": self.subject,
+            "model_used": chosen_model,
             "sources": [asdict(ch) for ch in chunks],
         }

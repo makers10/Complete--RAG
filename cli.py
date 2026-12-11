@@ -12,6 +12,7 @@ from src.indexer import build_hybrid_index
 from src.ingest import ingest_pdfs
 from src.ocr_vision import OpenRouterVisionDescriber
 from src.rag import MathsRAGPipeline
+from src.subject_store import SubjectStore, UPLOADABLE_SUBJECTS
 
 
 def run_ingest(
@@ -73,6 +74,11 @@ def main() -> None:
     p_ingest.add_argument("--no-ocr", action="store_true", help="Disable RapidOCR on scanned pages")
     p_ingest.add_argument("--with-vision", action="store_true", help="Caption diagram pages via OpenRouter Vision")
 
+    p_subj = sub.add_parser("ingest-subject", help="Bulk-ingest PDFs/notes into Science/Physics/Chem/Bio/PYQs/Notes")
+    p_subj.add_argument("--subject", required=True, choices=list(UPLOADABLE_SUBJECTS))
+    p_subj.add_argument("--dir", required=True, help="Local folder containing PDF/TXT/MD study materials")
+    p_subj.add_argument("--default-class", type=int, default=10, help="Fallback class (1-12) if folder names omit class")
+
     p_ask = sub.add_parser("ask", help="Ask a mathematics question")
     p_ask.add_argument("question", type=str, help="Question to ask")
     p_ask.add_argument("--class", dest="class_num", type=int, default=None, help="Class 1-12")
@@ -92,6 +98,10 @@ def main() -> None:
             enable_ocr=not args.no_ocr,
             enable_vision=args.with_vision,
         )
+    elif args.command == "ingest-subject":
+        store = SubjectStore(settings)
+        res = store.ingest_folder(args.subject, Path(args.dir), default_class=args.default_class)
+        print(f"Indexed {res['uploaded_files']} file(s) -> {res['total_chunks']} chunks in '{res['subject']}'.")
     elif args.command == "ask":
         rag = MathsRAGPipeline(settings)
         res = rag.ask(

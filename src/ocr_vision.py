@@ -23,6 +23,12 @@ QUESTION_VISION_PROMPT = (
     "Output ONLY the transcribed question ready for a student tutor to solve."
 )
 
+ANSWER_SHEET_VISION_PROMPT = (
+    "Transcribe EVERY handwritten or typed solution step in this student answer sheet faithfully "
+    "using plain text and LaTeX ($...$). Preserve the student's exact numbers, signs, intermediate steps, "
+    "units, and final answer even if the student made mistakes—do NOT correct their work while transcribing."
+)
+
 
 class OCRProvider(Protocol):
     def extract_text(self, png_bytes: bytes) -> str:
@@ -245,15 +251,17 @@ def extract_question_from_image(
     image_bytes: bytes,
     ocr_provider: OCRProvider | None = None,
     vision_provider: VisionProvider | None = None,
+    mode: str = "question",
 ) -> dict[str, str]:
-    """Extract question text & diagram context from a student photo/screenshot."""
+    """Extract question text or handwritten student solution steps from a photo/screenshot."""
     png_bytes = _normalize_to_png(image_bytes)
     ocr_text = ocr_provider.extract_text(png_bytes).strip() if ocr_provider is not None else ""
+    vision_prompt = ANSWER_SHEET_VISION_PROMPT if mode == "answer_sheet" else QUESTION_VISION_PROMPT
 
     vision_text = ""
     if vision_provider is not None:
         try:
-            vision_text = vision_provider.describe_image(png_bytes, prompt=QUESTION_VISION_PROMPT).strip()
+            vision_text = vision_provider.describe_image(png_bytes, prompt=vision_prompt).strip()
         except TypeError:
             vision_text = vision_provider.describe_image(png_bytes).strip()
 

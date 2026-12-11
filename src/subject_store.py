@@ -20,7 +20,8 @@ from src.ocr_vision import DiagramCache, LocalRapidOCR, OCRProvider, OpenRouterV
 from src.rag import ChatCompleter, MathsRAGPipeline
 from src.retriever import CrossEncoderReranker, HybridRetriever, Reranker, clean_chapter_title
 
-ALLOWED_SUBJECTS = ("mathematics", "science", "notes")
+ALLOWED_SUBJECTS = ("mathematics", "science", "physics", "chemistry", "biology", "pyqs", "notes")
+UPLOADABLE_SUBJECTS = tuple(s for s in ALLOWED_SUBJECTS if s != "mathematics")
 ALLOWED_UPLOAD_EXTS = {".pdf", ".txt", ".md"}
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -234,8 +235,8 @@ class SubjectStore:
         class_num: int = 10,
     ) -> dict:
         """Save, extract, chunk, and incrementally index uploaded PDF/TXT/MD files."""
-        if subject not in {"science", "notes"}:
-            raise ValueError("Uploads are supported for 'science' and 'notes' subjects.")
+        if subject not in UPLOADABLE_SUBJECTS:
+            raise ValueError(f"Uploads are supported for: {', '.join(UPLOADABLE_SUBJECTS)}.")
 
         idx_dir, data_dir, upload_dir = self._paths_for(subject)
         upload_dir.mkdir(parents=True, exist_ok=True)
@@ -355,6 +356,33 @@ class SubjectStore:
         self.reload_subject(subject)
         return {"subject": subject, "uploaded_files": len(new_books), "total_chunks": info["total_chunks"]}
 
+    def ingest_folder(self, subject: str, folder_path: Path, default_class: int = 10) -> dict:
+        """Bulk-ingest all PDF/TXT/MD files in a local folder (inferring Class 1-12 from path if present)."""
+        if subject not in UPLOADABLE_SUBJECTS:
+            raise ValueError(f"Folder ingest supported for: {', '.join(UPLOADABLE_SUBJECTS)}.")
+        root = Path(folder_path)
+        if not root.exists() or not root.is_dir():
+            raise ValueError(f"Folder does not exist: {folder_path}")
+
+        files_by_class: dict[int, list[tuple[str, bytes]]] = {}
+        for fpath in sorted(root.rglob("*")):
+            if not fpath.is_file() or fpath.suffix.lower() not in ALLOWED_UPLOAD_EXTS:
+                continue
+            cls_match = re.search(r"class[\s_-]*(\d{1,2})", str(fpath.relative_to(root)), re.IGNORECASE)
+            cls_num = int(cls_match.group(1)) if cls_match and 1 <= int(cls_match.group(1)) <= 12 else default_class
+            files_by_class.setdefault(cls_num, []).append((fpath.name, fpath.read_bytes()))
+
+        if not files_by_class:
+            raise ValueError(f"No .pdf, .txt, or .md files found inside {folder_path}")
+
+        total_files = 0
+        total_chunks = 0
+        for cls_num, payloads in sorted(files_by_class.items()):
+            res = self.ingest_uploaded_files(subject=subject, files=payloads, class_num=cls_num)
+            total_files += int(res["uploaded_files"])
+            total_chunks = int(res["total_chunks"])
+        return {"subject": subject, "uploaded_files": total_files, "total_chunks": total_chunks}
+
 
 def _is_within(child: Path, parent: Path) -> bool:
     try:
@@ -362,6 +390,25 @@ def _is_within(child: Path, parent: Path) -> bool:
         return True
     except ValueError:
         return False
+
+
+def _render_html_pdf_bytes(doc_html: str) -> bytes:
+    """Render styled HTML into A4 PDF bytes via PyMuPDF Story."""
+    import io
+
+    story = pymupdf.Story(html=doc_html)
+    bio = io.BytesIO()
+    writer = pymupdf.DocumentWriter(bio)
+    mediabox = pymupdf.paper_rect("a4")
+    where = mediabox + (40, 42, -40, -42)
+    more = True
+    while more:
+        dev = writer.begin_page(mediabox)
+        more, _ = story.place(where)
+        story.draw(dev, pymupdf.Identity)
+        writer.end_page()
+    writer.close()
+    return bio.getvalue()
 
 
 def export_notes_pdf(title: str, items: list[dict]) -> bytes:
@@ -403,18 +450,71 @@ def export_notes_pdf(title: str, items: list[dict]) -> bytes:
       {''.join(blocks)}
     </body></html>
     """
-    import io
+    return _render_html_pdf_bytes(doc_html)
 
-    story = pymupdf.Story(html=doc_html)
-    bio = io.BytesIO()
-    writer = pymupdf.DocumentWriter(bio)
-    mediabox = pymupdf.paper_rect("a4")
-    where = mediabox + (40, 42, -40, -42)
-    more = True
-    while more:
-        dev = writer.begin_page(mediabox)
-        more, _ = story.place(where)
-        story.draw(dev, pymupdf.Identity)
-        writer.end_page()
-    writer.close()
-    return bio.getvalue()
+
+def export_worksheet_pdf(worksheet: dict, include_solutions: bool = False) -> bytes:
+    """Render a print-ready Teacher Question Paper or Step-by-Step Solution Key PDF."""
+    title = html.escape(str(worksheet.get("title") or "NCERT Practice Worksheet"))
+    subtitle = "Teacher Solution & Marking Key" if include_solutions else "Student Question Paper"
+    max_marks = int(worksheet.get("max_marks") or 0)
+    time_mins = max(15, max_marks * 2 if max_marks else 30)
+    questions = worksheet.get("questions") or []
+
+    letters = ("A", "B", "C", "D")
+    sec_blocks: list[str] = []
+    for idx, q in enumerate(questions, start=1):
+        sec = html.escape(str(q.get("section") or "Question"))
+        marks = int(q.get("marks") or 1)
+        prompt = html.escape(str(q.get("question") or "")).replace("\n", "<br>")
+        opts = q.get("options") or []
+        opts_html = ""
+        if opts:
+            opts_html = "<div class='opts'>" + " &nbsp;&nbsp; ".join(
+                f"<strong>({letters[i]})</strong> {html.escape(str(o))}"
+                for i, o in enumerate(opts[:4])
+            ) + "</div>"
+
+        sol_html = ""
+        if include_solutions:
+            ans = html.escape(str(q.get("answer") or "")).replace("\n", "<br>")
+            cite = html.escape(str(q.get("citation") or ""))
+            cite_html = f" <span class='cite'>[{cite}]</span>" if cite else ""
+            sol_html = f"<div class='sol'><strong>Solution:</strong> {ans}{cite_html}</div>"
+
+        sec_blocks.append(
+            f"<div class='qcard'>"
+            f"<div class='qhead'><span>Q{idx}. [{sec}]</span><span>[{marks} Mark{'s' if marks != 1 else ''}]</span></div>"
+            f"<div class='qbody'>{prompt}</div>"
+            f"{opts_html}{sol_html}"
+            f"</div>"
+        )
+
+    doc_html = f"""
+    <!DOCTYPE html><html><head><meta charset="utf-8"><style>
+      body {{ font-family: Helvetica, Arial, sans-serif; font-size: 9.8pt; line-height: 1.48; color: #18181b; }}
+      .banner {{ background-color: #09090b; color: #fff; padding: 14px 18px; border-left: 5px solid #dc2626; margin-bottom: 12px; }}
+      .banner h1 {{ margin: 0 0 4px 0; font-size: 15pt; }}
+      .sub {{ font-size: 9pt; color: #fecaca; }}
+      .meta-bar {{ display: block; border-bottom: 1px solid #d4d4d8; padding-bottom: 6px; margin-bottom: 12px; font-size: 9pt; color: #3f3f46; }}
+      .qcard {{ border: 1px solid #e4e4e7; border-left: 3px solid #dc2626; padding: 8px 11px; margin-bottom: 9px; page-break-inside: avoid; }}
+      .qhead {{ font-weight: bold; color: #991b1b; font-size: 9.5pt; margin-bottom: 4px; }}
+      .qbody {{ margin-bottom: 4px; }}
+      .opts {{ font-size: 9pt; color: #27272a; margin-top: 4px; }}
+      .sol {{ margin-top: 6px; background-color: #fef2f2; border-left: 3px solid #b91c1c; padding: 6px 8px; font-size: 9pt; }}
+      .cite {{ color: #7f1d1d; font-size: 8pt; }}
+    </style></head><body>
+      <div class="banner">
+        <h1>{title}</h1>
+        <div class="sub">{subtitle}</div>
+      </div>
+      <div class="meta-bar">
+        <strong>Subject:</strong> {html.escape(str(worksheet.get("subject", "mathematics")).title())} &nbsp;|&nbsp;
+        <strong>Total Questions:</strong> {len(questions)} &nbsp;|&nbsp;
+        <strong>Max Marks:</strong> {max_marks} &nbsp;|&nbsp;
+        <strong>Suggested Time:</strong> {time_mins} mins
+      </div>
+      {''.join(sec_blocks)}
+    </body></html>
+    """
+    return _render_html_pdf_bytes(doc_html)

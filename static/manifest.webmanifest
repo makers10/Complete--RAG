@@ -1,0 +1,17 @@
+{
+  "name": "NCERT AI Tutor (Classes 1-12)",
+  "short_name": "NCERT Tutor",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070709",
+  "theme_color": "#dc2626",
+  "description": "Grounded NCERT Maths, Science & Exam Preparation Tutor with Photo Grader, Graph Lab, Timed Quiz, and Hinglish Support.",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

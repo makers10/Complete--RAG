@@ -74,10 +74,11 @@ class AnswerCache:
         include_answers: bool,
         model: str,
         subject: str = "mathematics",
+        language: str = "english",
     ) -> str:
         normalized = " ".join(question.lower().split())
         payload = json.dumps(
-            [subject, normalized, class_num, class_mode, tutor_mode, include_answers, model],
+            [subject, language, normalized, class_num, class_mode, tutor_mode, include_answers, model],
             sort_keys=True,
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()

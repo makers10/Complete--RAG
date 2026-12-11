@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NCERT Maths RAG • Classes 1–12</title>
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <meta name="theme-color" content="#dc2626" />
+  <title>NCERT Multi-Subject AI Tutor • Classes 1–12</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -133,8 +136,21 @@
           <label for="subjectSelect">Subject Collection</label>
           <select id="subjectSelect">
             <option value="mathematics" selected>Mathematics (NCERT 1–12)</option>
-            <option value="science">Science (Uploaded PDFs)</option>
+            <option value="science">Science (Classes 6–10)</option>
+            <option value="physics">Physics (Classes 11–12)</option>
+            <option value="chemistry">Chemistry (Classes 11–12)</option>
+            <option value="biology">Biology (Classes 11–12)</option>
+            <option value="pyqs">Board PYQs (Class 10 / 12)</option>
             <option value="notes">Uploaded Notes (Custom)</option>
+          </select>
+        </div>
+
+        <div class="control-group">
+          <label for="languageSelect">Explanation Language</label>
+          <select id="languageSelect">
+            <option value="english" selected>English</option>
+            <option value="hinglish">Hinglish (Roman Hindi + Eng)</option>
+            <option value="hindi">Hindi (हिंदी)</option>
           </select>
         </div>
 
@@ -217,9 +233,13 @@
 
         <div class="action-grid">
           <button id="openSyllabusBtn" class="ghost-btn" type="button">Browse Syllabus</button>
-          <button id="openUploadBtn" class="ghost-btn" type="button">+ Upload PDF/Notes</button>
+          <button id="openUploadBtn" class="ghost-btn" type="button">+ Upload Books</button>
           <button id="openGraphLabBtn" class="ghost-btn" type="button">📈 Graph Lab</button>
           <button id="startExamQuizBtn" class="ghost-btn" type="button">🎯 Exam Quiz</button>
+          <button id="openGraderBtn" class="ghost-btn" type="button">📝 CBSE Grader</button>
+          <button id="openMasteryBtn" class="ghost-btn" type="button">📊 Mastery</button>
+          <button id="openWorksheetBtn" class="ghost-btn" type="button">📄 Worksheet</button>
+          <button id="openBotsModalBtn" class="ghost-btn" type="button">🤖 Bots &amp; PWA</button>
           <button id="exportMdBtn" class="ghost-btn" type="button">Export .md</button>
           <button id="exportPdfBtn" class="ghost-btn" type="button">Export PDF</button>
         </div>
@@ -322,18 +342,22 @@
     </div>
   </div>
 
-  <!-- UPLOAD PDF / NOTES MODAL -->
+  <!-- UPLOAD PDF / FOLDER / NOTES MODAL -->
   <div id="uploadModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
     <div class="pdf-modal-box modal-small">
       <div class="pdf-modal-head">
-        <span id="uploadModalTitle">Upload Science PDFs or Study Notes</span>
+        <span id="uploadModalTitle">Upload Books, Board PYQs or Notes</span>
         <button id="closeUploadModal" class="orange-outline-btn" type="button">Close ✕</button>
       </div>
       <form id="uploadForm" class="upload-form">
         <div class="control-group">
           <label for="uploadSubject">Target Collection</label>
           <select id="uploadSubject">
-            <option value="science">Science (Classes 3–10 / Custom)</option>
+            <option value="science">Science (Classes 6–10)</option>
+            <option value="physics">Physics (Classes 11–12)</option>
+            <option value="chemistry">Chemistry (Classes 11–12)</option>
+            <option value="biology">Biology (Classes 11–12)</option>
+            <option value="pyqs">Board PYQs (Class 10 / 12)</option>
             <option value="notes" selected>Uploaded Notes (Custom)</option>
           </select>
         </div>
@@ -350,10 +374,17 @@
         </div>
         <div class="control-group">
           <label for="uploadFiles">Select .pdf, .txt, or .md files</label>
-          <input type="file" id="uploadFiles" accept=".pdf,.txt,.md" multiple required />
+          <input type="file" id="uploadFiles" accept=".pdf,.txt,.md" multiple />
+        </div>
+        <button type="submit" id="uploadSubmitBtn" class="orange-cta-btn">Upload &amp; Index Selected Files</button>
+        <div class="control-group" style="border-top:1px solid var(--border);padding-top:10px;">
+          <label for="folderPathInput">Or Bulk-Index a Local NCERT/PYQ Folder</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="folderPathInput" class="dark-text-input" style="flex:1;" placeholder="e.g. C:\Users\mukul\Desktop\NCERT-Science" />
+            <button type="button" id="folderIngestBtn" class="open-pdf-btn">Bulk Index</button>
+          </div>
         </div>
         <div id="uploadStatus" class="upload-status"></div>
-        <button type="submit" id="uploadSubmitBtn" class="orange-cta-btn">Upload &amp; Index Now</button>
       </form>
     </div>
   </div>
@@ -445,6 +476,107 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=13"></script>
+  <!-- CBSE HANDWRITTEN ANSWER GRADER MODAL -->
+  <div id="graderModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="graderModalTitle">
+    <div class="pdf-modal-box modal-medium">
+      <div class="pdf-modal-head">
+        <span id="graderModalTitle">CBSE Step-Wise Answer Sheet Grader</span>
+        <button id="closeGraderModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <form id="graderForm" class="upload-form" style="padding:0;">
+          <div class="graph-eq-row">
+            <input type="text" id="graderQuestionInput" placeholder="Original question (e.g. Prove √2 is irrational, or solve 2x²-5x+3=0)" style="flex:1;" />
+            <select id="graderMaxMarks" aria-label="Max marks">
+              <option value="2">2 Marks</option>
+              <option value="3">3 Marks</option>
+              <option value="4" selected>4 Marks</option>
+              <option value="5">5 Marks</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="graderPhotoInput">Upload Student Answer Sheet Photo (.png/.jpg) or Type/Paste Steps Below</label>
+            <input type="file" id="graderPhotoInput" accept="image/png,image/jpeg,image/webp,image/bmp" />
+          </div>
+          <textarea id="graderTextInput" class="dark-text-input" rows="3" placeholder="Optional: type/paste student steps directly if not uploading a photo..."></textarea>
+          <button type="submit" id="graderSubmitBtn" class="orange-cta-btn">Grade Like CBSE Examiner →</button>
+        </form>
+        <div id="graderResultArea" class="grader-result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MASTERY HEATMAP & ADAPTIVE REVISION MODAL -->
+  <div id="masteryModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="masteryModalTitle">
+    <div class="pdf-modal-box modal-medium">
+      <div class="pdf-modal-head">
+        <span id="masteryModalTitle">Chapter Mastery Heatmap &amp; Study Streak</span>
+        <button id="closeMasteryModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="modal-body-scroll" id="masteryBody">Loading mastery stats...</div>
+    </div>
+  </div>
+
+  <!-- TEACHER WORKSHEET & SOLUTION KEY PDF GENERATOR MODAL -->
+  <div id="worksheetModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="worksheetModalTitle">
+    <div class="pdf-modal-box modal-medium">
+      <div class="pdf-modal-head">
+        <span id="worksheetModalTitle">Teacher Question Paper &amp; Solution Key Generator</span>
+        <button id="closeWorksheetModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <form id="worksheetForm" class="upload-form" style="padding:0;">
+          <div class="control-group">
+            <label for="wsTopicsInput">Chapters / Topics (comma separated)</label>
+            <input type="text" id="wsTopicsInput" class="dark-text-input" value="Quadratic Equations, Arithmetic Progressions" required />
+          </div>
+          <div class="graph-sliders-grid">
+            <label class="slider-item"><span>MCQs (1m)</span><input type="number" id="wsMcqCount" min="0" max="15" value="4" class="dark-text-input" /></label>
+            <label class="slider-item"><span>Short (2-3m)</span><input type="number" id="wsShortCount" min="0" max="10" value="3" class="dark-text-input" /></label>
+            <label class="slider-item"><span>Long (4-5m)</span><input type="number" id="wsLongCount" min="0" max="6" value="2" class="dark-text-input" /></label>
+            <label class="slider-item"><span>Difficulty</span>
+              <select id="wsDifficulty">
+                <option value="board" selected>Board Level</option>
+                <option value="easy">Foundation</option>
+                <option value="challenge">HOTS / Challenge</option>
+              </select>
+            </label>
+          </div>
+          <button type="submit" id="wsGenerateBtn" class="orange-cta-btn">Generate Question Paper &amp; Key →</button>
+        </form>
+        <div id="wsResultArea" class="grader-result hidden"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TELEGRAM / WHATSAPP BOTS & INSTALLABLE PWA MODAL -->
+  <div id="botsModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="botsModalTitle">
+    <div class="pdf-modal-box modal-small">
+      <div class="pdf-modal-head">
+        <span id="botsModalTitle">WhatsApp / Telegram Bot Webhooks &amp; Mobile PWA</span>
+        <button id="closeBotsModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="upload-form">
+        <div class="bot-info-card">
+          <strong>Install as Mobile / Desktop App (PWA)</strong>
+          <p>Offline shell + service worker enabled via <code>/manifest.webmanifest</code> &amp; <code>/sw.js</code>.</p>
+          <button type="button" id="installPwaBtn" class="orange-cta-btn" style="margin-top:8px;">📲 Install NCERT Tutor App</button>
+          <small id="pwaStatusText" style="color:#a1a1aa;display:block;margin-top:4px;"></small>
+        </div>
+        <div class="bot-info-card">
+          <strong>Telegram Bot Webhook</strong>
+          <code>POST /api/webhook/telegram</code>
+          <p>Set <code>TELEGRAM_BOT_TOKEN</code> in <code>.env</code>. Supports commands like <code>/class 10 /lang hinglish Quadratic Formula</code>.</p>
+        </div>
+        <div class="bot-info-card">
+          <strong>WhatsApp Bot Webhook (Twilio / Meta Cloud)</strong>
+          <code>GET/POST /api/webhook/whatsapp</code>
+          <p>Verify token via <code>WHATSAPP_VERIFY_TOKEN</code>. Auto-replies in English, Hinglish, or Hindi with NCERT page citations.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

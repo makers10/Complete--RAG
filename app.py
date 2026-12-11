@@ -7,23 +7,27 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from src.bot_bridge import answer_bot_message, build_twiml_response, parse_bot_command, send_telegram_reply
 from src.config import PROJECT_ROOT, Settings, get_settings
+from src.mastery import MasteryTracker
 from src.ocr_vision import LocalRapidOCR, OpenRouterVisionDescriber, extract_question_from_image
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever
-from src.subject_store import ALLOWED_SUBJECTS, SubjectStore, export_notes_pdf
+from src.subject_store import ALLOWED_SUBJECTS, SubjectStore, export_notes_pdf, export_worksheet_pdf
 
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 STATIC_DIR = PROJECT_ROOT / "static"
-SubjectType = Literal["mathematics", "science", "notes"]
+SubjectType = Literal["mathematics", "science", "physics", "chemistry", "biology", "pyqs", "notes"]
+UploadSubjectType = Literal["science", "physics", "chemistry", "biology", "pyqs", "notes"]
+LanguageType = Literal["english", "hinglish", "hindi"]
 
 
 class HistoryMessage(BaseModel):
@@ -40,6 +44,7 @@ class AskRequest(BaseModel):
     model: str | None = None
     include_answers: bool = True
     tutor_mode: Literal["simple", "step_by_step", "hint", "quiz"] = "simple"
+    language: LanguageType = "english"
     history: list[HistoryMessage] | None = None
     use_cache: bool = True
 
@@ -67,11 +72,44 @@ class QuizRequest(BaseModel):
     top_k: int = Field(default=6, ge=1, le=15)
     model: str | None = None
     include_answers: bool = True
+    language: LanguageType = "english"
+
+
+class MasteryRecordRequest(BaseModel):
+    subject: SubjectType = "mathematics"
+    class_num: int | None = Field(default=None, ge=1, le=12)
+    topic: str = Field(..., min_length=1, max_length=200)
+    correct_count: int = Field(..., ge=0, le=50)
+    total_count: int = Field(..., ge=1, le=50)
+
+
+class WorksheetRequest(BaseModel):
+    topics: str = Field(..., min_length=2, max_length=500)
+    subject: SubjectType = "mathematics"
+    class_num: int | None = Field(default=None, ge=1, le=12)
+    num_mcq: int = Field(default=4, ge=0, le=15)
+    num_short: int = Field(default=3, ge=0, le=10)
+    num_long: int = Field(default=2, ge=0, le=6)
+    difficulty: Literal["easy", "board", "challenge"] = "board"
+    model: str | None = None
+    language: LanguageType = "english"
+
+
+class WorksheetPdfRequest(BaseModel):
+    worksheet: dict
+    include_solutions: bool = False
+
+
+class FolderIngestRequest(BaseModel):
+    subject: UploadSubjectType = "science"
+    folder_path: str = Field(..., min_length=2, max_length=500)
+    default_class: int = Field(default=10, ge=1, le=12)
 
 
 class AppState:
     settings: Settings
     store: SubjectStore | None = None
+    mastery: MasteryTracker | None = None
     retriever: HybridRetriever | None = None
     rag: MathsRAGPipeline | None = None
     pdf_map: dict[str, Path] = {}
@@ -80,9 +118,17 @@ class AppState:
 state = AppState()
 
 
+def _get_mastery() -> MasteryTracker:
+    settings = getattr(state, "settings", None) or get_settings()
+    if state.mastery is None:
+        state.mastery = MasteryTracker(settings.processed_dir / "mastery.db")
+    return state.mastery
+
+
 def load_pipeline(settings: Settings) -> None:
     state.settings = settings
     state.store = SubjectStore(settings=settings)
+    state.mastery = MasteryTracker(settings.processed_dir / "mastery.db")
     state.retriever = state.store.retrievers.get("mathematics")
     state.rag = state.store.rags.get("mathematics")
     state.pdf_map = state.store.pdf_maps.get("mathematics", {})
@@ -255,11 +301,11 @@ def serve_pdf(file_name: str, subject: SubjectType = "mathematics") -> FileRespo
 
 @app.post("/api/upload")
 async def upload_documents(
-    subject: Literal["science", "notes"] = Form("notes"),
+    subject: UploadSubjectType = Form("notes"),
     class_num: int = Form(10, ge=1, le=12),
     files: list[UploadFile] = File(...),
 ) -> dict:
-    """Upload PDF/TXT/MD study files for Science or Uploaded Notes and index immediately."""
+    """Upload PDF/TXT/MD study files for Science, Physics, Chemistry, Biology, PYQs, or Notes."""
     if state.store is None:
         state.store = SubjectStore(settings=getattr(state, "settings", None) or get_settings())
     payloads: list[tuple[str, bytes]] = []
@@ -278,6 +324,24 @@ async def upload_documents(
         raise HTTPException(status_code=500, detail=f"Upload indexing failed: {exc}") from exc
 
 
+@app.post("/api/ingest-folder")
+def ingest_local_folder(req: FolderIngestRequest) -> dict:
+    """Bulk-index a local folder of NCERT Science, Physics, Chemistry, Biology, or Board PYQ PDFs."""
+    if state.store is None:
+        state.store = SubjectStore(settings=getattr(state, "settings", None) or get_settings())
+    try:
+        res = state.store.ingest_folder(
+            subject=req.subject,
+            folder_path=Path(req.folder_path),
+            default_class=req.default_class,
+        )
+        return {"status": "indexed", **res}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Folder ingestion failed: {exc}") from exc
+
+
 @app.post("/api/export-pdf")
 def export_study_pdf(req: ExportPdfRequest) -> Response:
     """Export current Q&A study notes as a downloadable PDF."""
@@ -289,19 +353,7 @@ def export_study_pdf(req: ExportPdfRequest) -> Response:
     )
 
 
-@app.post("/api/ocr-image")
-async def ocr_question_image(
-    file: UploadFile = File(...),
-    use_vision: bool = Form(True),
-) -> dict:
-    """Extract math/science question text from an uploaded or pasted image."""
-    ext = Path(file.filename or "photo.png").suffix.lower() or ".png"
-    if ext not in ALLOWED_IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="Unsupported image format. Upload PNG, JPG, or WebP.")
-    data = await file.read()
-    if not data or len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=400, detail="Image must be non-empty and <= 10 MB.")
-
+def _get_image_providers(use_vision: bool):
     settings = getattr(state, "settings", None) or get_settings()
     ocr_provider = state.store.get_ocr() if state.store is not None else LocalRapidOCR()
     if ocr_provider is None:
@@ -318,11 +370,32 @@ async def ocr_question_image(
                 model=settings.vision_model,
             )
         )
+    return ocr_provider, vision_provider
 
+
+async def _read_valid_image(file: UploadFile) -> bytes:
+    ext = Path(file.filename or "photo.png").suffix.lower() or ".png"
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="Unsupported image format. Upload PNG, JPG, or WebP.")
+    data = await file.read()
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=400, detail="Image must be non-empty and <= 10 MB.")
+    return data
+
+
+@app.post("/api/ocr-image")
+async def ocr_question_image(
+    file: UploadFile = File(...),
+    use_vision: bool = Form(True),
+) -> dict:
+    """Extract math/science question text from an uploaded or pasted image."""
+    data = await _read_valid_image(file)
+    ocr_provider, vision_provider = _get_image_providers(use_vision)
     result = extract_question_from_image(
         image_bytes=data,
         ocr_provider=ocr_provider,
         vision_provider=vision_provider,
+        mode="question",
     )
     if not result["extracted_text"]:
         raise HTTPException(
@@ -330,6 +403,177 @@ async def ocr_question_image(
             detail="Could not extract readable text from that image. Try a sharper crop or type the question.",
         )
     return result
+
+
+@app.post("/api/grade-answer")
+async def grade_student_answer(
+    file: UploadFile | None = File(default=None),
+    student_text: str = Form(""),
+    question: str = Form(""),
+    max_marks: int = Form(4, ge=1, le=10),
+    subject: SubjectType = Form("mathematics"),
+    class_num: int | None = Form(None),
+    language: LanguageType = Form("english"),
+    model: str | None = Form(None),
+) -> dict:
+    """Grade a student's handwritten solution photo (or pasted work) using CBSE step-marking rules."""
+    rag = _get_rag(subject)
+    extracted_work = student_text.strip()
+    if file is not None:
+        data = await _read_valid_image(file)
+        ocr_provider, vision_provider = _get_image_providers(True)
+        res = extract_question_from_image(
+            image_bytes=data,
+            ocr_provider=ocr_provider,
+            vision_provider=vision_provider,
+            mode="answer_sheet",
+        )
+        extracted_work = res["extracted_text"] or extracted_work
+    if not extracted_work:
+        raise HTTPException(status_code=400, detail="Upload an answer sheet photo or paste student solution steps.")
+    try:
+        return rag.grade_answer_sheet(
+            student_work=extracted_work,
+            question=question,
+            max_marks=max_marks,
+            class_num=class_num,
+            language=language,
+            model=model,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Answer grading failed: {exc}") from exc
+
+
+@app.get("/api/mastery")
+def get_mastery(subject: SubjectType | None = None) -> dict:
+    """Return per-topic quiz mastery accuracy, streak days, and weak-topic recommendation."""
+    return _get_mastery().summary(subject=subject)
+
+
+@app.post("/api/mastery/record")
+def record_mastery(req: MasteryRecordRequest) -> dict:
+    """Record a completed quiz attempt and return updated topic mastery."""
+    entry = _get_mastery().record_attempt(
+        subject=req.subject,
+        class_num=req.class_num,
+        topic=req.topic,
+        correct_count=req.correct_count,
+        total_count=req.total_count,
+    )
+    return {"entry": entry, "summary": _get_mastery().summary()}
+
+
+@app.post("/api/worksheet")
+def create_worksheet(req: WorksheetRequest) -> dict:
+    """Generate a Teacher Question Paper + Step-by-Step Solution Key grounded in NCERT."""
+    rag = _get_rag(req.subject)
+    if req.num_mcq + req.num_short + req.num_long == 0:
+        raise HTTPException(status_code=400, detail="Select at least 1 question across MCQ/Short/Long sections.")
+    try:
+        return rag.generate_worksheet(
+            topics=req.topics,
+            class_num=req.class_num,
+            num_mcq=req.num_mcq,
+            num_short=req.num_short,
+            num_long=req.num_long,
+            difficulty=req.difficulty,
+            model=req.model,
+            language=req.language,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Worksheet generation failed: {exc}") from exc
+
+
+@app.post("/api/worksheet/pdf")
+def download_worksheet_pdf(req: WorksheetPdfRequest) -> Response:
+    """Render Question Paper or Teacher Solution Key as a print-ready PDF."""
+    pdf_bytes = export_worksheet_pdf(req.worksheet, include_solutions=req.include_solutions)
+    fname = "NCERT_Solution_Key.pdf" if req.include_solutions else "NCERT_Question_Paper.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.get("/manifest.webmanifest")
+def serve_manifest() -> FileResponse:
+    return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+def serve_service_worker() -> Response:
+    sw_path = STATIC_DIR / "sw.js"
+    return Response(
+        content=sw_path.read_text(encoding="utf-8"),
+        media_type="application/javascript",
+        headers={"Service-Worker-Allowed": "/"},
+    )
+
+
+@app.post("/api/webhook/telegram")
+async def telegram_webhook(request: Request) -> dict:
+    """Telegram Bot API webhook accepting `/class 10 /lang hinglish <question>` updates."""
+    payload = await request.json()
+    msg = payload.get("message") or payload.get("edited_message") or {}
+    chat_id = (msg.get("chat") or {}).get("id")
+    raw_text = (msg.get("text") or msg.get("caption") or "").strip()
+    if not raw_text:
+        return {"ok": True, "reply": "Send any NCERT question (optional: /class 10 /lang hinglish)."}
+
+    question, class_num, subject, language = parse_bot_command(raw_text)
+    if not question:
+        return {"ok": True, "reply": "Send your question after optional /class or /lang flags."}
+    rag = _get_rag(subject if subject in ALLOWED_SUBJECTS else "mathematics")
+    reply = answer_bot_message(rag=rag, question=question, class_num=class_num, language=language)
+    sent = send_telegram_reply(chat_id, reply) if chat_id else False
+    return {"ok": True, "reply": reply, "telegram_sent": sent}
+
+
+@app.get("/api/webhook/whatsapp")
+def whatsapp_verify(request: Request) -> PlainTextResponse:
+    """Meta WhatsApp Cloud API webhook verification challenge."""
+    import os
+
+    mode = request.query_params.get("hub.mode")
+    token = request.query_params.get("hub.verify_token")
+    challenge = request.query_params.get("hub.challenge", "")
+    expected = os.getenv("WHATSAPP_VERIFY_TOKEN", "ncert-rag-verify")
+    if mode == "subscribe" and token == expected:
+        return PlainTextResponse(challenge)
+    raise HTTPException(status_code=403, detail="Verification token mismatch.")
+
+
+@app.post("/api/webhook/whatsapp")
+async def whatsapp_webhook(request: Request) -> Response:
+    """WhatsApp webhook (supports Twilio form-encoded `Body` and Meta Cloud JSON payloads)."""
+    ctype = (request.headers.get("content-type") or "").lower()
+    raw_text = ""
+    is_twilio = "application/x-www-form-urlencoded" in ctype or "multipart/form-data" in ctype
+    if is_twilio:
+        form = await request.form()
+        raw_text = str(form.get("Body") or "").strip()
+    else:
+        data = await request.json()
+        raw_text = str(data.get("text") or "").strip()
+        if not raw_text:
+            try:
+                raw_text = data["entry"][0]["changes"][0]["value"]["messages"][0]["text"]["body"].strip()
+            except (KeyError, IndexError, TypeError):
+                raw_text = ""
+
+    if not raw_text:
+        reply = "Send your NCERT Maths or Science question (e.g. /class 10 /lang hinglish Bayes Theorem)."
+    else:
+        question, class_num, subject, language = parse_bot_command(raw_text)
+        rag = _get_rag(subject if subject in ALLOWED_SUBJECTS else "mathematics")
+        reply = answer_bot_message(rag=rag, question=question or raw_text, class_num=class_num, language=language)
+
+    if is_twilio:
+        return Response(content=build_twiml_response(reply), media_type="application/xml")
+    return Response(content=json.dumps({"status": "ok", "reply": reply}), media_type="application/json")
 
 
 @app.post("/api/quiz")
@@ -345,6 +589,7 @@ def create_interactive_quiz(req: QuizRequest) -> dict:
             top_k=req.top_k,
             model=req.model,
             include_answers=req.include_answers,
+            language=req.language,
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -380,6 +625,7 @@ def ask(req: AskRequest) -> dict:
             tutor_mode=req.tutor_mode,
             history=history_dicts,
             use_cache=req.use_cache,
+            language=req.language,
         )
         return {
             "subject": req.subject,
@@ -411,6 +657,7 @@ def ask_stream(req: AskRequest) -> StreamingResponse:
                 tutor_mode=req.tutor_mode,
                 history=history_dicts,
                 use_cache=req.use_cache,
+                language=req.language,
             ):
                 yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
         except Exception as exc:

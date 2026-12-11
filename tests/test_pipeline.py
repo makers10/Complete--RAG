@@ -499,3 +499,174 @@ def test_interactive_quiz_and_ocr_image_endpoints(tmp_path: Path):
     )
     assert good_img.status_code == 200
     assert "extracted_text" in good_img.json()
+
+
+def test_part1_saas_features_end_to_end(tmp_path: Path):
+    import json
+    from fastapi.testclient import TestClient
+    import app as web_app
+    from src.cache import AnswerCache
+    from src.chunker import ChunkRecord
+    from src.config import Settings
+    from src.indexer import build_hybrid_index
+    from src.mastery import MasteryTracker
+    from src.rag import MathsRAGPipeline
+    from src.retriever import HybridRetriever
+    from src.subject_store import ALLOWED_SUBJECTS, SubjectStore
+
+    assert {"physics", "chemistry", "biology", "pyqs"}.issubset(set(ALLOWED_SUBJECTS))
+
+    # 1. Language-isolated cache keys
+    k_en = AnswerCache.make_key("Bayes Theorem", 12, "exact", "simple", True, "m1", "mathematics", "english")
+    k_hi = AnswerCache.make_key("Bayes Theorem", 12, "exact", "simple", True, "m1", "mathematics", "hinglish")
+    assert k_en != k_hi
+
+    # 2. Fake multi-purpose completer for Grader, Worksheet, and Bots
+    class SmartCompleter:
+        def complete(self, messages, model, temperature):
+            joined = " ".join(m["content"] for m in messages)
+            if "CBSE Board Examiner" in joined:
+                return json.dumps(
+                    {
+                        "awarded_marks": 3.5,
+                        "max_marks": 4,
+                        "verdict": "Mostly Correct",
+                        "steps_correct": ["Formula D = b^2 - 4ac is correct"],
+                        "marks_deducted": ["(-0.5 mark) Missing final unit/conclusion"],
+                        "examiner_tip": "Box your final roots clearly.",
+                        "model_answer": "Using $D = b^2 - 4ac$, $x = 1$ or $x = 2$.",
+                    }
+                )
+            if "NCERT exam worksheet" in joined:
+                return json.dumps(
+                    {
+                        "title": "Class 10 Quadratics Board Worksheet",
+                        "questions": [
+                            {
+                                "section": "Section A (MCQ)",
+                                "marks": 1,
+                                "question": "If $D = 0$, roots of $ax^2+bx+c=0$ are?",
+                                "options": ["Equal & Real", "Unequal", "Imaginary", "Zero"],
+                                "answer": "Equal & Real because discriminant is zero.",
+                                "citation": "Class 10 | Ch 4 | p.4",
+                            },
+                            {
+                                "section": "Section B (Short)",
+                                "marks": 3,
+                                "question": "Solve $x^2 - 5x + 6 = 0$.",
+                                "options": [],
+                                "answer": "$(x-2)(x-3)=0 \\Rightarrow x=2, 3$.",
+                                "citation": "Class 10 | Ch 4 | p.7",
+                            },
+                        ],
+                    }
+                )
+            return "Dekho, Quadratic Formula $x = (-b \\pm \\sqrt{b^2-4ac})/(2a)$ hai. [Class 10 | Ch 4 | p.5]"
+
+    embedder = HashEmbedder()
+    chunks = [
+        ChunkRecord(
+            chunk_id="p1",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=4,
+            chapter_title="Chapter 4: Quadratic Equations",
+            page_num=5,
+            file_name="jemh104.pdf",
+            section_type="concept",
+            text="Quadratic Formula and Discriminant D = b^2 - 4ac gives real equal roots when D = 0.",
+            search_text="Class 10 | Chapter 4 Quadratic Equations | discriminant roots",
+        )
+    ]
+    idx_dir = tmp_path / "index"
+    data_dir = tmp_path / "data"
+    build_hybrid_index(chunks, index_dir=idx_dir, embedding_model_name="hash-test", embedder=embedder)
+
+    settings = Settings(
+        openrouter_api_key="",
+        openrouter_model="openrouter/free",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        ncert_data_dir=tmp_path,
+        embedding_model="hash-test",
+        index_dir=idx_dir,
+        processed_dir=data_dir,
+        top_k=3,
+        cache_db_path=data_dir / "answer_cache.db",
+        indexes_dir=tmp_path / "indexes",
+        uploads_dir=tmp_path / "uploads",
+        enable_ocr=False,
+    )
+    completer = SmartCompleter()
+    store = SubjectStore(settings=settings, embedder=embedder, completer=completer)
+    web_app.state.settings = settings
+    web_app.state.store = store
+    web_app.state.mastery = MasteryTracker(data_dir / "mastery.db")
+    web_app.state.retriever = store.retrievers["mathematics"]
+    web_app.state.rag = store.rags["mathematics"]
+
+    client = TestClient(web_app.app)
+
+    # 3. Mastery heatmap record & weak-topic recommendation
+    r_m1 = client.post(
+        "/api/mastery/record",
+        json={"subject": "mathematics", "class_num": 10, "topic": "Triangles", "correct_count": 4, "total_count": 5},
+    )
+    r_m2 = client.post(
+        "/api/mastery/record",
+        json={"subject": "mathematics", "class_num": 10, "topic": "Probability", "correct_count": 1, "total_count": 5},
+    )
+    assert r_m1.status_code == 200 and r_m2.status_code == 200
+    m_sum = client.get("/api/mastery").json()
+    assert m_sum["streak_days"] >= 1
+    assert m_sum["recommended_topic"]["topic"] == "Probability"
+    assert m_sum["recommended_topic"]["band"] == "needs_work"
+
+    # 4. CBSE Handwritten Answer Grader
+    g_res = client.post(
+        "/api/grade-answer",
+        data={
+            "question": "Solve x^2 - 5x + 6 = 0",
+            "student_text": "D = 25 - 24 = 1. x = 2, 3.",
+            "max_marks": "4",
+            "subject": "mathematics",
+            "class_num": "10",
+            "language": "hinglish",
+        },
+    )
+    assert g_res.status_code == 200
+    assert g_res.json()["awarded_marks"] == 3.5
+
+    # 5. Teacher Worksheet & Dual PDF Generation
+    ws_res = client.post(
+        "/api/worksheet",
+        json={"topics": "Quadratic Equations", "subject": "mathematics", "class_num": 10, "num_mcq": 1, "num_short": 1, "num_long": 0},
+    )
+    assert ws_res.status_code == 200
+    ws_data = ws_res.json()
+    assert ws_data["max_marks"] == 4
+    q_pdf = client.post("/api/worksheet/pdf", json={"worksheet": ws_data, "include_solutions": False})
+    s_pdf = client.post("/api/worksheet/pdf", json={"worksheet": ws_data, "include_solutions": True})
+    assert q_pdf.status_code == 200 and q_pdf.content.startswith(b"%PDF-")
+    assert s_pdf.status_code == 200 and s_pdf.content.startswith(b"%PDF-") and len(s_pdf.content) >= len(q_pdf.content)
+
+    # 6. Bulk folder ingest into physics
+    phys_dir = tmp_path / "NCERT_Physics" / "Class_11"
+    phys_dir.mkdir(parents=True)
+    (phys_dir / "laws_of_motion.txt").write_text("Newton second law states F = ma and momentum p = mv.", encoding="utf-8")
+    f_res = client.post("/api/ingest-folder", json={"subject": "physics", "folder_path": str(tmp_path / "NCERT_Physics")})
+    assert f_res.status_code == 200 and f_res.json()["subject"] == "physics"
+
+    # 7. Telegram, WhatsApp webhooks & PWA manifest/service worker
+    tg_res = client.post("/api/webhook/telegram", json={"message": {"chat": {"id": 99}, "text": "/class 10 /lang hinglish Quadratic Formula"}})
+    assert tg_res.status_code == 200 and "Quadratic" in tg_res.json()["reply"]
+
+    wa_verify = client.get("/api/webhook/whatsapp?hub.mode=subscribe&hub.verify_token=ncert-rag-verify&hub.challenge=hello123")
+    assert wa_verify.status_code == 200 and wa_verify.text == "hello123"
+
+    wa_msg = client.post("/api/webhook/whatsapp", data={"Body": "/class 10 Quadratic Formula", "From": "whatsapp:+910000"})
+    assert wa_msg.status_code == 200 and "<Response><Message>" in wa_msg.text
+
+    assert client.get("/manifest.webmanifest").status_code == 200
+    assert client.get("/sw.js").status_code == 200
