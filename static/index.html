@@ -14,44 +14,163 @@
   <meta name="twitter:description" content="Grounded NCERT Maths, Science & Exam Preparation AI Tutor with Photo Solver & Graph Lab." />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/static/styles.css?v=15" />
+  <link rel="stylesheet" href="/static/styles.css?v=17" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 </head>
 <body>
-  <!-- PAGE 1: FULL-SCREEN ANIMATED MATH & GOLD FIBONACCI SNAIL HERO -->
-  <section id="heroPage" class="hero-page">
+  <!-- PAGE 1: COMMERCIAL SAAS LANDING PAGE -->
+  <section id="heroPage" class="hero-page saas-landing">
     <canvas id="heroCanvas" aria-hidden="true"></canvas>
     <div class="bg-discovery-backdrop" id="bgDiscoveryBackdrop" aria-hidden="true"></div>
 
-    <div class="hero-overlay">
-      <div class="hero-top">
-        <div class="hero-pill">
-          <span class="pulse-dot"></span>
-          <span>NCERT Mathematics • Classes 1 to 12 • Streaming AI Tutor</span>
+    <div class="hero-overlay saas-shell">
+      <header class="saas-nav">
+        <div class="saas-brand">
+          <div class="brand-badge">∑</div>
+          <div>
+            <strong>NCERT AI Tutor</strong>
+            <span>Classes 1–12 • CBSE &amp; JEE Foundation</span>
+          </div>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <nav class="saas-nav-links" aria-label="Primary navigation">
+          <a href="#featuresSection">Features</a>
+          <a href="#playgroundSection">Live Math &amp; Pioneers</a>
+          <a href="#pricingSection">Pricing</a>
+        </nav>
+        <div class="saas-nav-actions">
           <button id="heroShareBtn" class="orange-outline-btn" type="button">📤 Share</button>
-          <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="orange-outline-btn" style="text-decoration:none;">Download Architecture PDF ↓</a>
-          <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
+          <button id="navTierBtn" class="orange-outline-btn" type="button">Free vs Pro ★</button>
+          <button id="scrollDownBtn" class="orange-cta-btn saas-nav-cta" type="button">Open Tutor →</button>
+        </div>
+      </header>
+
+      <div class="saas-hero-grid">
+        <div class="saas-hero-copy">
+          <div class="hero-pill">
+            <span class="pulse-dot"></span>
+            <span>Official NCERT Textbook Proof • English, Hinglish &amp; Hindi</span>
+          </div>
+          <h1>
+            Every Doubt Solved with
+            <span class="orange-gradient-text">Exact NCERT Page Proof.</span>
+          </h1>
+          <p class="hero-sub">
+            Snap any math or science question, grade handwritten board answers step-by-step like a CBSE examiner,
+            explore interactive <strong>Graph Lab</strong> sliders, and generate print-ready <strong>Teacher Worksheet PDFs</strong> in seconds.
+          </p>
+
+          <form class="hero-quick-ask" id="heroAskForm">
+            <select id="heroClassSelect" aria-label="Choose Class">
+              <option value="">All Classes</option>
+              <option value="6">Class 6</option>
+              <option value="7">Class 7</option>
+              <option value="8">Class 8</option>
+              <option value="9">Class 9</option>
+              <option value="10" selected>Class 10</option>
+              <option value="11">Class 11</option>
+              <option value="12">Class 12</option>
+            </select>
+            <input
+              type="text"
+              id="heroQuestionInput"
+              placeholder="Ask any theorem, exercise, or concept (e.g. Bayes' Theorem, Ex 8.3)..."
+            />
+            <button type="submit" class="orange-cta-btn">Solve Free →</button>
+          </form>
+
+          <div class="hero-try-chips">
+            <span>Try now:</span>
+            <button type="button" class="saas-try-chip" data-class="12" data-q="Explain Bayes' Theorem in easy steps with formula and example.">Bayes' Theorem</button>
+            <button type="button" class="saas-try-chip" data-class="10" data-q="State and explain Basic Proportionality Theorem (Theorem 6.1).">BPT Theorem 6.1</button>
+            <button type="button" class="saas-try-chip" data-class="10" data-q="Explain quadratic polynomials and plot y = x^2 - 4.">Plot y = x² − 4</button>
+          </div>
+
+          <div class="saas-trust-row">
+            <div class="trust-stat"><strong>172</strong><span>NCERT PDFs Indexed</span></div>
+            <div class="trust-stat"><strong>Step Marks</strong><span>CBSE Examiner Grader</span></div>
+            <div class="trust-stat"><strong>3 Languages</strong><span>English • Hinglish • Hindi</span></div>
+            <div class="trust-stat"><strong>Dual PDFs</strong><span>Papers &amp; Solution Keys</span></div>
+          </div>
+        </div>
+
+        <div class="saas-preview-stack" aria-label="Live Product Showcase">
+          <div class="preview-card preview-grader saas-feature-open" data-action="grader">
+            <div class="preview-head">
+              <span class="preview-tag">CBSE STEP-WISE GRADER</span>
+              <span class="preview-score">3.5 / 4 Marks</span>
+            </div>
+            <p class="preview-line">✓ Discriminant formula $D = b^2 - 4ac$ verified (+2.0)</p>
+            <p class="preview-line">✓ Roots substitution &amp; factorisation correct (+1.5)</p>
+            <p class="preview-line warn">✕ (-0.5) Final conclusion units missing — Box final answer</p>
+            <span class="preview-cta">Try Photo Answer Grader →</span>
+          </div>
+
+          <div class="preview-card preview-source saas-feature-open" data-action="tutor">
+            <div class="preview-head">
+              <span class="preview-tag">EXACT TEXTBOOK PROOF</span>
+              <span class="preview-cite">Class 12 • Ch 7 • Page 21</span>
+            </div>
+            <p class="preview-line">“Theorem (Bayes): P(Eᵢ|A) = P(Eᵢ)P(A|Eᵢ) / Σ P(Eⱼ)P(A|Eⱼ)”</p>
+            <span class="preview-cta">Open Inline NCERT PDF Page ↗</span>
+          </div>
+
+          <div class="preview-card preview-ws saas-feature-open" data-action="worksheet">
+            <div class="preview-head">
+              <span class="preview-tag">COACHING &amp; TUTOR WORKSHEET</span>
+              <span class="preview-cite">20 Marks • 15s Export</span>
+            </div>
+            <p class="preview-line">Generates <strong>Student Question Paper PDF</strong> + separate <strong>Teacher Solution Key PDF</strong>.</p>
+            <span class="preview-cta">Build Custom Paper →</span>
+          </div>
         </div>
       </div>
 
-      <div class="hero-center">
-        <h1>
-          Explore Mathematics with
-          <span class="orange-gradient-text">Live Motion &amp; NCERT Grounding</span>
-        </h1>
-        <p class="hero-sub">
-          Watch digits <strong>0–9</strong> roll into arithmetic, factors, integration, permutations &amp; combinations,
-          perfect squares, cubes, and happy numbers—carried by our Gold Fibonacci Snail. Scroll down to ask any question.
-        </p>
+      <!-- 4 CORE SAAS CAPABILITIES -->
+      <section id="featuresSection" class="saas-section">
+        <div class="saas-section-head">
+          <h2>Built for Board Toppers &amp; Coaching Institutes</h2>
+          <p>Everything students and teachers need—without generic AI guesswork.</p>
+        </div>
+        <div class="saas-features-grid">
+          <button type="button" class="saas-feat-card saas-feature-open" data-action="grader">
+            <span class="feat-icon">📝</span>
+            <h3>Handwritten Answer Grader</h3>
+            <p>Snap your notebook steps and get exact CBSE step-marking deductions plus a full-marks NCERT model solution.</p>
+          </button>
+          <button type="button" class="saas-feat-card saas-feature-open" data-action="worksheet">
+            <span class="feat-icon">📄</span>
+            <h3>Question Paper &amp; Key PDFs</h3>
+            <p>Pick any chapters &amp; difficulty to export print-ready Student Test Papers and Teacher Answer Keys in 1 click.</p>
+          </button>
+          <button type="button" class="saas-feat-card saas-feature-open" data-action="graph">
+            <span class="feat-icon">📈</span>
+            <h3>Interactive Graph Lab</h3>
+            <p>Plot two equations together, drag live a/b/c sliders, detect roots &amp; intersections, and shade definite integrals.</p>
+          </button>
+          <button type="button" class="saas-feat-card saas-feature-open" data-action="mastery">
+            <span class="feat-icon">📊</span>
+            <h3>Timed Exam &amp; Mastery Heatmap</h3>
+            <p>Practice 5-MCQ board drills with live timer, track daily streaks, and auto-revise your weakest NCERT chapters.</p>
+          </button>
+        </div>
+      </section>
 
-        <!-- Rolling 0-9 Odometer Counter -->
+      <!-- INTERACTIVE PLAYGROUND & PIONEER SHOWCASE -->
+      <section id="playgroundSection" class="saas-section saas-playground-box">
+        <div class="playground-bar">
+          <div>
+            <h2>Interactive Formula Wall &amp; Fibonacci Playground</h2>
+            <p>Click any live formula card to test it instantly with the AI Tutor, or toggle the Gold Fibonacci Snail motion.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
+          </div>
+        </div>
+
         <div class="odometer-bar" id="odometerBar" aria-label="Rolling digits 0 through 9"></div>
 
-        <!-- Simultaneous Live Math Operation Showcase Cards -->
         <div class="live-math-grid">
           <div class="math-anim-card" id="cardArithmetic">
             <span class="card-tag">+ − × ÷ Arithmetic &amp; Number</span>
@@ -90,54 +209,103 @@
             <div class="card-expr">P(A|B) = P(B|A)P(A) / P(B)</div>
           </div>
         </div>
+      </section>
 
-        <!-- Quick Ask from Page 1 -> auto scrolls to Page 2 -->
-        <form class="hero-quick-ask" id="heroAskForm">
-          <select id="heroClassSelect" aria-label="Choose Class">
-            <option value="">All Classes (1–12)</option>
-            <option value="6">Class 6</option>
-            <option value="7">Class 7</option>
-            <option value="8">Class 8</option>
-            <option value="9">Class 9</option>
-            <option value="10">Class 10</option>
-            <option value="11">Class 11</option>
-            <option value="12">Class 12</option>
-          </select>
-          <input
-            type="text"
-            id="heroQuestionInput"
-            placeholder="Ask anything: Bayes' Theorem, Plot y = x^2 - 4, Integration, Factorisation..."
-          />
-          <button type="submit" class="orange-cta-btn">Ask &amp; Scroll ↓</button>
-        </form>
-      </div>
+      <!-- TRANSPARENT PRICING SECTION -->
+      <section id="pricingSection" class="saas-section">
+        <div class="saas-section-head">
+          <h2>Simple, Student-Friendly Pricing</h2>
+          <p>Start free today with instant NCERT answers—upgrade only when you need fast Pro models and high daily exam volume.</p>
+        </div>
+        <div class="saas-pricing-grid">
+          <div class="pricing-card">
+            <div class="pricing-head">
+              <h3>Free Starter</h3>
+              <div class="price-tag">₹0<span>/mo</span></div>
+            </div>
+            <p class="pricing-sub">Great for daily NCERT doubts &amp; Graph Lab exploration.</p>
+            <ul>
+              <li>15 AI doubts/day (+ unlimited cache hits)</li>
+              <li>2 Interactive Timed Quizzes/day</li>
+              <li>1 CBSE Answer Grader check/day</li>
+              <li>1 Printable Worksheet PDF/day</li>
+              <li>Standard Free AI models + Hinglish/Hindi</li>
+            </ul>
+            <button type="button" id="pricingStartFreeBtn" class="orange-outline-btn" style="width:100%;padding:12px;">Start Free Now →</button>
+          </div>
 
-      <div class="hero-bottom">
-        <button id="scrollDownBtn" class="scroll-down-btn" type="button">
-          <span>Scroll Down to NCERT Maths Tutor</span>
-          <span class="bounce-arrow">↓</span>
-        </button>
-      </div>
+          <div class="pricing-card featured">
+            <div class="popular-pill">MOST POPULAR</div>
+            <div class="pricing-head">
+              <h3>★ Pro Board Pass</h3>
+              <div class="price-tag">₹149<span>/mo</span></div>
+            </div>
+            <p class="pricing-sub">Built for Classes 9–12 serious board &amp; competitive prep.</p>
+            <ul>
+              <li>GPT-4o-mini, Gemini 2.0 Flash, DeepSeek &amp; Claude Haiku</li>
+              <li>500 AI doubts/day + priority speed</li>
+              <li>50 Timed Exam Quizzes/day + Mastery Revision</li>
+              <li>50 CBSE Handwritten Answer Grades/day (up to 10m)</li>
+              <li>50 Teacher Worksheets &amp; Custom Book Uploads/day</li>
+            </ul>
+            <button type="button" id="pricingUpgradeBtn" class="orange-cta-btn" style="width:100%;">Unlock Pro Tier ★</button>
+          </div>
+
+          <div class="pricing-card">
+            <div class="pricing-head">
+              <h3>Tutor &amp; Coaching</h3>
+              <div class="price-tag">₹799<span>/mo</span></div>
+            </div>
+            <p class="pricing-sub">For home tutors &amp; institutes managing full student batches.</p>
+            <ul>
+              <li>Custom Coaching PDF, Physics, Chem, Bio &amp; PYQ Indexes</li>
+              <li>Unlimited-style Test Paper + Solution Key PDFs</li>
+              <li>WhatsApp &amp; Telegram Doubt Bot Webhook Ready</li>
+              <li>Installable Mobile PWA + Multi-Language Tutor</li>
+              <li>Full CBSE Step-Marking Grader for Batch Sheets</li>
+            </ul>
+            <button type="button" id="pricingTutorBtn" class="orange-outline-btn" style="width:100%;padding:12px;">Launch Tutor Tools →</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="saas-footer">
+        <span>NCERT Multi-Subject AI Tutor • Grounded Hybrid RAG</span>
+        <div class="saas-footer-links">
+          <a href="#ragPage">Open Workspace</a>
+          <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf">System Whitepaper PDF</a>
+        </div>
+      </footer>
     </div>
   </section>
 
-  <!-- PAGE 2: NCERT MATHS RAG WORKSPACE -->
+  <!-- PAGE 2: CLEAN COMMERCIAL AI TUTOR WORKSPACE -->
   <section id="ragPage" class="rag-page">
     <canvas id="ragBgCanvas" aria-hidden="true"></canvas>
+    <div id="mobileDrawerBackdrop" class="mobile-drawer-backdrop hidden" aria-hidden="true"></div>
 
     <div class="app-shell">
-      <aside class="sidebar">
+      <aside class="sidebar" id="workspaceSidebar">
         <div class="brand">
           <div class="brand-badge">∑</div>
-          <div>
-            <h2>NCERT Maths RAG</h2>
-            <p>Classes 1–12 • Hybrid Search</p>
+          <div style="flex:1;">
+            <h2>NCERT AI Tutor</h2>
+            <p>Classes 1–12 • Exam Suite</p>
           </div>
+          <button type="button" id="closeMobileDrawerBtn" class="mini-link-btn mobile-only-btn">✕</button>
         </div>
 
         <div class="status-pill" id="indexStatus">
           <span class="dot"></span>
           <span id="statusText">Checking index...</span>
+        </div>
+
+        <div class="tier-card" id="tierSidebarCard">
+          <div class="tier-card-top">
+            <span id="tierBadge" class="tier-badge free">FREE TIER</span>
+            <button id="openTierModalBtn" class="mini-link-btn" type="button">Upgrade ★</button>
+          </div>
+          <small id="tierQuotaText" class="tier-quota-text">Loading daily limits...</small>
         </div>
 
         <div class="control-group">
@@ -187,89 +355,79 @@
             <option value="simple" selected>Explain Simply (Intuition + Formula)</option>
             <option value="step_by_step">Solve Step-by-Step</option>
             <option value="hint">Hint Only (Guide Me)</option>
-            <option value="quiz">Practice Quiz (5 MCQs)</option>
+            <option value="quiz">Interactive Timed Exam Quiz</option>
           </select>
         </div>
 
         <div class="control-group">
-          <label for="modeSelect">Class Filter Mode</label>
-          <select id="modeSelect">
-            <option value="exact" selected>Exact Class (Smart Cross-Class Fallback)</option>
-            <option value="upto">Up to Selected Class</option>
-          </select>
-        </div>
-
-        <div class="control-group">
-          <label for="modelSelect">OpenRouter Model</label>
+          <label for="modelSelect">AI Model Quality (Free / Pro)</label>
           <select id="modelSelect">
-            <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free" selected>nvidia/nemotron-3-nano-30b (Fast Free)</option>
-            <option value="nvidia/nemotron-3-ultra-550b-a55b:free">nvidia/nemotron-3-ultra-550b (Free)</option>
-            <option value="google/gemma-4-26b-a4b-it:free">google/gemma-4-26b-a4b-it:free</option>
-            <option value="google/gemma-4-31b-it:free">google/gemma-4-31b-it:free</option>
-            <option value="openrouter/free">openrouter/free (Auto Router)</option>
-            <option value="openai/gpt-4o-mini">openai/gpt-4o-mini (Requires Credits)</option>
-            <option value="google/gemini-2.0-flash-001">google/gemini-2.0-flash-001 (Requires Credits)</option>
-            <option value="deepseek/deepseek-chat">deepseek/deepseek-chat (Requires Credits)</option>
+            <optgroup label="Free Tier AI ($0)">
+              <option value="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free" data-tier="free" selected>Standard AI • Fast Free</option>
+              <option value="nvidia/nemotron-3-ultra-550b-a55b:free" data-tier="free">Deep Reasoning AI • Free</option>
+              <option value="google/gemma-4-26b-a4b-it:free" data-tier="free">Balanced AI (Gemma 26B) • Free</option>
+              <option value="google/gemma-4-31b-it:free" data-tier="free">High-Precision AI (Gemma 31B) • Free</option>
+              <option value="openrouter/free" data-tier="free">Smart Auto Router • Free</option>
+            </optgroup>
+            <optgroup label="Pro Tier AI (★ Fast Paid)">
+              <option value="openai/gpt-4o-mini" data-tier="pro">★ Pro Turbo (GPT-4o Mini)</option>
+              <option value="google/gemini-2.0-flash-001" data-tier="pro">★ Pro Flash (Gemini 2.0)</option>
+              <option value="deepseek/deepseek-chat" data-tier="pro">★ Pro Math Solver (DeepSeek)</option>
+              <option value="anthropic/claude-3.5-haiku" data-tier="pro">★ Pro Tutor (Claude 3.5 Haiku)</option>
+            </optgroup>
           </select>
-        </div>
-
-        <div class="control-group checkbox-row">
-          <input type="checkbox" id="includeAnswers" checked />
-          <label for="includeAnswers">Include NCERT Answer Keys</label>
-        </div>
-
-        <div class="quick-prompts">
-          <div class="section-label">Try Sample Questions</div>
-          <button class="prompt-chip" data-class="12" data-mode="simple" data-q="Explain Bayes' Theorem in an easy way with statement, formula, and a step-by-step example.">
-            Class 12 • Bayes' Theorem (Easy Way)
-          </button>
-          <button class="prompt-chip" data-class="10" data-mode="simple" data-q="State and explain the Basic Proportionality Theorem (Theorem 6.1) with an example.">
-            Class 10 • Basic Proportionality Theorem
-          </button>
-          <button class="prompt-chip" data-class="10" data-mode="step_by_step" data-q="Explain quadratic polynomials and plot y = x^2 - 4 to find its zeroes.">
-            Class 10 • Quadratic Plot (y = x² - 4)
-          </button>
-          <button class="prompt-chip" data-class="11" data-mode="quiz" data-q="Permutations and Combinations">
-            Class 11 • 5-MCQ Quiz (P &amp; C)
-          </button>
-        </div>
-
-        <div class="cache-pill" id="cacheStatusRow">
-          <span id="cacheText">Cache: 0 / 500 (Auto-LRU)</span>
-          <button id="clearCacheBtn" class="mini-link-btn" type="button" title="Clear local answer cache">Purge</button>
         </div>
 
         <div class="action-grid">
-          <button id="openSyllabusBtn" class="ghost-btn" type="button">Browse Syllabus</button>
-          <button id="openUploadBtn" class="ghost-btn" type="button">+ Upload Books</button>
-          <button id="openGraphLabBtn" class="ghost-btn" type="button">📈 Graph Lab</button>
-          <button id="startExamQuizBtn" class="ghost-btn" type="button">🎯 Exam Quiz</button>
-          <button id="openGraderBtn" class="ghost-btn" type="button">📝 CBSE Grader</button>
-          <button id="openMasteryBtn" class="ghost-btn" type="button">📊 Mastery</button>
-          <button id="openWorksheetBtn" class="ghost-btn" type="button">📄 Worksheet</button>
-          <button id="openBotsModalBtn" class="ghost-btn" type="button">🤖 Bots &amp; PWA</button>
+          <button id="openSyllabusBtn" class="ghost-btn" type="button">📖 Syllabus</button>
+          <button id="openUploadBtn" class="ghost-btn" type="button">+ Add Books</button>
           <button id="exportMdBtn" class="ghost-btn" type="button">Export .md</button>
           <button id="exportPdfBtn" class="ghost-btn" type="button">Export PDF</button>
         </div>
 
-        <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="ghost-btn" style="text-align:center;text-decoration:none;">Download Architecture PDF ↓</a>
-        <button id="openShareModalBtn" class="ghost-btn" type="button">📤 Share on Social Media</button>
+        <button id="openShareModalBtn" class="ghost-btn" type="button">📤 Share App &amp; Notes</button>
+
+        <details class="advanced-drawer">
+          <summary>⚙ Study &amp; Advanced Settings</summary>
+          <div class="advanced-drawer-body">
+            <div class="control-group">
+              <label for="modeSelect">Class Filter Mode</label>
+              <select id="modeSelect">
+                <option value="exact" selected>Exact Class (Smart Fallback)</option>
+                <option value="upto">Up to Selected Class</option>
+              </select>
+            </div>
+            <div class="control-group checkbox-row">
+              <input type="checkbox" id="includeAnswers" checked />
+              <label for="includeAnswers">Include NCERT Answer Keys</label>
+            </div>
+            <div class="cache-pill" id="cacheStatusRow">
+              <span id="cacheText">Cache: 0 / 500 (Auto-LRU)</span>
+              <button id="clearCacheBtn" class="mini-link-btn" type="button" title="Clear local answer cache">Purge</button>
+            </div>
+            <button id="openBotsModalBtn" class="ghost-btn" type="button">🤖 Bots &amp; Install PWA</button>
+            <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="ghost-btn" style="text-align:center;text-decoration:none;">Architecture Whitepaper ↓</a>
+          </div>
+        </details>
 
         <div class="sidebar-footer">
-          <button id="scrollUpBtn" class="ghost-btn" type="button">↑ Snail Hero</button>
+          <button id="scrollUpBtn" class="ghost-btn" type="button">↑ Home</button>
           <button id="clearChatBtn" class="ghost-btn" type="button">Clear Chat</button>
         </div>
       </aside>
 
       <main class="workspace">
         <header class="topbar">
-          <div class="ticker-wrap">
-            <span class="ticker-badge">LIVE MATH</span>
-            <div class="ticker-items" id="liveTicker"></div>
+          <button type="button" id="mobileMenuBtn" class="mini-link-btn mobile-only-btn" aria-label="Open sidebar filters">☰ Menu</button>
+          <div class="workspace-nav-pills" role="navigation" aria-label="Workspace tools">
+            <button type="button" id="openGraderBtn" class="ws-nav-pill">📝 CBSE Grader</button>
+            <button type="button" id="startExamQuizBtn" class="ws-nav-pill">🎯 Exam Quiz</button>
+            <button type="button" id="openWorksheetBtn" class="ws-nav-pill">📄 Worksheet PDF</button>
+            <button type="button" id="openGraphLabBtn" class="ws-nav-pill">📈 Graph Lab</button>
+            <button type="button" id="openMasteryBtn" class="ws-nav-pill">📊 Mastery</button>
           </div>
-          <div class="digit-strip" id="digitStrip" aria-label="Animated digits 0 through 9">
-            <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span>
-            <span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>
+          <div class="ticker-wrap" style="max-width:340px;">
+            <div class="ticker-items" id="liveTicker"></div>
           </div>
         </header>
 
@@ -618,6 +776,60 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=15"></script>
+  <!-- FREE VS PRO TIER & UPGRADE MODAL -->
+  <div id="tierModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="tierModalTitle">
+    <div class="pdf-modal-box modal-medium">
+      <div class="pdf-modal-head">
+        <span id="tierModalTitle">Plans &amp; Models • Free Tier vs. Pro Tier</span>
+        <button id="closeTierModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="modal-body-scroll">
+        <div class="tier-compare-grid">
+          <div class="tier-plan-box">
+            <div class="tier-plan-head">
+              <strong>Free Tier</strong>
+              <span>₹0 / mo</span>
+            </div>
+            <ul>
+              <li><strong>Models:</strong> All <code>:free</code> OpenRouter models</li>
+              <li><strong>Doubts:</strong> 15 uncached answers/day (Cache hits free)</li>
+              <li><strong>Exam Quiz:</strong> 2 timed quizzes/day</li>
+              <li><strong>CBSE Grader:</strong> 1 answer/day (up to 5 marks)</li>
+              <li><strong>Worksheet PDF:</strong> 1 paper/day (up to 10 Qs)</li>
+              <li><strong>Includes:</strong> Graph Lab, Voice, Hinglish, PWA</li>
+            </ul>
+          </div>
+          <div class="tier-plan-box pro">
+            <div class="tier-plan-head">
+              <strong>★ Pro Tier</strong>
+              <span>₹149 / mo</span>
+            </div>
+            <ul>
+              <li><strong>Models:</strong> GPT-4o-mini, Gemini 2.0 Flash, DeepSeek, Claude Haiku + Free</li>
+              <li><strong>Doubts:</strong> 500 uncached answers/day</li>
+              <li><strong>Exam Quiz:</strong> 50 timed quizzes/day</li>
+              <li><strong>CBSE Grader:</strong> 50 answers/day (up to 10 marks)</li>
+              <li><strong>Worksheet PDF:</strong> 50 papers/day (up to 31 Qs)</li>
+              <li><strong>Uploads:</strong> 50 book/folder batches/day</li>
+            </ul>
+          </div>
+        </div>
+
+        <form id="tierUpgradeForm" class="upload-form" style="padding:4px 0 0;">
+          <div class="control-group">
+            <label for="proLicenseInput">Activate Pro Tier with License Key (or Razorpay Webhook)</label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="proLicenseInput" class="dark-text-input" style="flex:1;" placeholder="Enter your Pro License Key" />
+              <button type="submit" id="activateProBtn" class="orange-cta-btn">Activate Pro ★</button>
+              <button type="button" id="downgradeFreeBtn" class="open-pdf-btn hidden">Switch to Free</button>
+            </div>
+          </div>
+          <div id="tierModalStatus" class="upload-status"></div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=17"></script>
 </body>
 </html>

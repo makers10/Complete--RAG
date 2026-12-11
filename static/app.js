@@ -1,4 +1,23 @@
 (() => {
+  const CLIENT_STORAGE_KEY = "ncert_rag_client_id";
+  let clientId = localStorage.getItem(CLIENT_STORAGE_KEY);
+  if (!clientId) {
+    clientId = (typeof crypto !== "undefined" && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `cli_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    localStorage.setItem(CLIENT_STORAGE_KEY, clientId);
+  }
+  const origFetch = window.fetch.bind(window);
+  window.fetch = (input, init = {}) => {
+    const url = typeof input === "string" ? input : input?.url || "";
+    if (url.startsWith("/api/")) {
+      const headers = new Headers(init.headers || {});
+      if (!headers.has("X-Client-Id")) headers.set("X-Client-Id", clientId);
+      return origFetch(input, { ...init, headers });
+    }
+    return origFetch(input, init);
+  };
+
   const heroPage = document.getElementById("heroPage");
   const ragPage = document.getElementById("ragPage");
   const heroCanvas = document.getElementById("heroCanvas");
@@ -12,14 +31,18 @@
   const odometerBar = document.getElementById("odometerBar");
 
   let motionPaused = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (motionPaused) heroMotionBtn.textContent = "Resume Animation";
+  if (motionPaused && heroMotionBtn) heroMotionBtn.textContent = "Resume Animation";
 
-  scrollDownBtn.addEventListener("click", () => {
-    ragPage.scrollIntoView({ behavior: "smooth" });
-  });
-  scrollUpBtn.addEventListener("click", () => {
-    heroPage.scrollIntoView({ behavior: "smooth" });
-  });
+  if (scrollDownBtn) {
+    scrollDownBtn.addEventListener("click", () => {
+      ragPage.scrollIntoView({ behavior: "smooth" });
+    });
+  }
+  if (scrollUpBtn) {
+    scrollUpBtn.addEventListener("click", () => {
+      heroPage.scrollIntoView({ behavior: "smooth" });
+    });
+  }
 
   // ==================== BUILD ROLLING 0-9 ODOMETER ====================
   const odoReels = [];
@@ -438,11 +461,11 @@
 
   function updateTicker() {
     const picked = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const txt = TICKER_POOL[(cardStep + i) % TICKER_POOL.length];
       picked.push(`<span class="ticker-pill">${txt}</span>`);
     }
-    tickerEl.innerHTML = picked.join("");
+    if (tickerEl) tickerEl.innerHTML = picked.join("");
 
     digitStrip.forEach((el) => el.classList.remove("active"));
     const a = Math.floor(Math.random() * 10);
@@ -753,6 +776,7 @@
         const chunks = data.index_info.total_chunks ?? "?";
         statusText.textContent = `${subj.toUpperCase()} • ${pdfs} files • ${chunks} chunks`;
         if (data.cache) updateCacheLabel(data.cache);
+        if (data.tier && typeof applyTierState === "function") applyTierState(data.tier);
         if (data.default_model) {
           const exists = Array.from(modelSelect.options).some((o) => o.value === data.default_model);
           if (!exists) modelSelect.add(new Option(data.default_model, data.default_model));
@@ -761,6 +785,7 @@
       } else {
         statusPill.classList.add("error");
         statusPill.classList.remove("ready");
+        if (data.tier && typeof applyTierState === "function") applyTierState(data.tier);
         statusText.textContent = subj === "mathematics"
           ? "Index missing — run python cli.py ingest"
           : `No ${subj} files uploaded yet — click + Upload`;
@@ -946,6 +971,9 @@
           const errJson = await res.json();
           if (errJson.detail) errDetail = errJson.detail;
         } catch (_) {}
+        if ((res.status === 403 || res.status === 429) && typeof openTierModal === "function") {
+          openTierModal(errDetail);
+        }
         throw new Error(errDetail);
       }
 
@@ -1013,6 +1041,7 @@
         studySession.push({ question: questionText, answer: fullAnswer, meta: metaSummary, sources });
       }
       refreshCacheStats();
+      if (typeof refreshTierStatus === "function") refreshTierStatus();
     } catch (err) {
       yawnBox.remove();
       metaLabel.textContent = "Error";
@@ -1526,7 +1555,12 @@
         }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      if (!res.ok) {
+        if ((res.status === 403 || res.status === 429) && typeof openTierModal === "function") {
+          openTierModal(data.detail || "Pro tier or daily quota limit reached.");
+        }
+        throw new Error(data.detail || `HTTP ${res.status}`);
+      }
 
       const questions = data.questions || [];
       const sources = data.sources || [];
@@ -1537,6 +1571,7 @@
       wirePdfButtons(sourcesContainer);
 
       renderQuizSimulator(quizMount, topic, questions, subj, classVal);
+      if (typeof refreshTierStatus === "function") refreshTierStatus();
     } catch (err) {
       yawnBox.remove();
       metaLabel.textContent = "Quiz Error";
@@ -2065,6 +2100,7 @@
         `;
         renderMathIn(graderResultArea);
         wirePdfButtons(graderResultArea);
+        if (typeof refreshTierStatus === "function") refreshTierStatus();
       } catch (err) {
         graderResultArea.innerHTML = `<p style='color:#f87171;'>${escapeHtml(err.message || "Grading failed.")}</p>`;
       } finally {
@@ -2217,6 +2253,7 @@
         renderMathIn(wsResultArea);
         document.getElementById("dlWsQuestionsBtn").addEventListener("click", () => downloadWsPdf(ws, false, "NCERT_Question_Paper.pdf"));
         document.getElementById("dlWsSolutionsBtn").addEventListener("click", () => downloadWsPdf(ws, true, "NCERT_Solution_Key.pdf"));
+        if (typeof refreshTierStatus === "function") refreshTierStatus();
       } catch (err) {
         wsResultArea.innerHTML = `<p style='color:#f87171;'>${escapeHtml(err.message || "Worksheet generation failed.")}</p>`;
       } finally {
@@ -2357,6 +2394,169 @@
       }
     });
   }
+
+  // ==================== FREE VS PRO TIER MANAGEMENT ====================
+  const tierBadge = document.getElementById("tierBadge");
+  const openTierModalBtn = document.getElementById("openTierModalBtn");
+  const tierQuotaText = document.getElementById("tierQuotaText");
+  const tierModal = document.getElementById("tierModal");
+  const closeTierModal = document.getElementById("closeTierModal");
+  const tierUpgradeForm = document.getElementById("tierUpgradeForm");
+  const proLicenseInput = document.getElementById("proLicenseInput");
+  const downgradeFreeBtn = document.getElementById("downgradeFreeBtn");
+  const tierModalStatus = document.getElementById("tierModalStatus");
+
+  let currentPlan = "free";
+
+  function applyTierState(tierData) {
+    if (!tierData) return;
+    currentPlan = tierData.plan || "free";
+    const isPro = currentPlan === "pro";
+
+    if (tierBadge) {
+      tierBadge.textContent = isPro ? "★ PRO TIER" : "FREE TIER";
+      tierBadge.className = `tier-badge ${isPro ? "pro" : "free"}`;
+    }
+    if (openTierModalBtn) {
+      openTierModalBtn.textContent = isPro ? "Manage ★" : "Upgrade ★";
+    }
+    if (downgradeFreeBtn) {
+      downgradeFreeBtn.classList.toggle("hidden", !isPro);
+    }
+
+    const u = tierData.usage || {};
+    if (tierQuotaText && u.ask) {
+      tierQuotaText.textContent =
+        `Doubts: ${u.ask.remaining}/${u.ask.limit} • Quiz: ${u.quiz.remaining}/${u.quiz.limit} • Grader: ${u.grade.remaining}/${u.grade.limit}`;
+    }
+
+    // Visually mark Pro models when on Free tier without hiding them
+    Array.from(modelSelect.options).forEach((opt) => {
+      if (opt.dataset.tier === "pro") {
+        if (!opt.dataset.baseLabel) opt.dataset.baseLabel = opt.textContent;
+        opt.textContent = isPro ? opt.dataset.baseLabel : `🔒 ${opt.dataset.baseLabel}`;
+      }
+    });
+    if (!isPro && modelSelect.selectedOptions[0]?.dataset.tier === "pro") {
+      modelSelect.value = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free";
+    }
+  }
+
+  async function refreshTierStatus() {
+    try {
+      const r = await fetch("/api/tier");
+      if (r.ok) applyTierState(await r.json());
+    } catch (_) {}
+  }
+
+  function openTierModal(notice = "") {
+    if (!tierModal) return;
+    tierModalStatus.textContent = notice;
+    tierModal.classList.remove("hidden");
+  }
+
+  modelSelect.addEventListener("change", () => {
+    const selected = modelSelect.selectedOptions[0];
+    if (currentPlan === "free" && selected?.dataset.tier === "pro") {
+      modelSelect.value = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free";
+      openTierModal("Pro Tier required for paid fast models (demo key: NCERT-PRO-2026).");
+    }
+  });
+
+  if (openTierModalBtn && tierModal) {
+    openTierModalBtn.addEventListener("click", () => openTierModal());
+    closeTierModal.addEventListener("click", () => tierModal.classList.add("hidden"));
+    tierModal.addEventListener("click", (e) => {
+      if (e.target === tierModal) tierModal.classList.add("hidden");
+    });
+
+    tierUpgradeForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const key = proLicenseInput.value.trim();
+      if (!key) return;
+      tierModalStatus.textContent = "Activating Pro Tier...";
+      try {
+        const res = await fetch("/api/tier/upgrade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ license_key: key }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          tierModalStatus.textContent = data.detail || "Invalid license key.";
+          return;
+        }
+        applyTierState(data);
+        tierModalStatus.textContent = "★ Pro Tier activated! GPT-4o-mini, Gemini Flash, DeepSeek & 500/day limits unlocked.";
+      } catch (_) {
+        tierModalStatus.textContent = "Network error activating Pro Tier.";
+      }
+    });
+
+    if (downgradeFreeBtn) {
+      downgradeFreeBtn.addEventListener("click", async () => {
+        const res = await fetch("/api/tier/downgrade", { method: "POST" });
+        if (res.ok) {
+          applyTierState(await res.json());
+          tierModalStatus.textContent = "Switched back to Free Tier.";
+        }
+      });
+    }
+  }
+
+  // ==================== SAAS LANDING CTAs & MOBILE SIDEBAR DRAWER ====================
+  const mobileMenuBtn = document.getElementById("mobileMenuBtn");
+  const closeMobileDrawerBtn = document.getElementById("closeMobileDrawerBtn");
+  const mobileDrawerBackdrop = document.getElementById("mobileDrawerBackdrop");
+  const workspaceSidebar = document.getElementById("workspaceSidebar");
+  const navTierBtn = document.getElementById("navTierBtn");
+  const pricingStartFreeBtn = document.getElementById("pricingStartFreeBtn");
+  const pricingUpgradeBtn = document.getElementById("pricingUpgradeBtn");
+  const pricingTutorBtn = document.getElementById("pricingTutorBtn");
+
+  function setDrawerOpen(open) {
+    if (!workspaceSidebar || !mobileDrawerBackdrop) return;
+    workspaceSidebar.classList.toggle("drawer-open", open);
+    mobileDrawerBackdrop.classList.toggle("hidden", !open);
+  }
+  if (mobileMenuBtn) mobileMenuBtn.addEventListener("click", () => setDrawerOpen(true));
+  if (closeMobileDrawerBtn) closeMobileDrawerBtn.addEventListener("click", () => setDrawerOpen(false));
+  if (mobileDrawerBackdrop) mobileDrawerBackdrop.addEventListener("click", () => setDrawerOpen(false));
+
+  if (navTierBtn) navTierBtn.addEventListener("click", () => openTierModal());
+  if (pricingUpgradeBtn) pricingUpgradeBtn.addEventListener("click", () => openTierModal());
+  if (pricingStartFreeBtn) {
+    pricingStartFreeBtn.addEventListener("click", () => {
+      ragPage.scrollIntoView({ behavior: "smooth" });
+      questionInput.focus();
+    });
+  }
+  if (pricingTutorBtn) {
+    pricingTutorBtn.addEventListener("click", () => {
+      ragPage.scrollIntoView({ behavior: "smooth" });
+      if (worksheetModal) worksheetModal.classList.remove("hidden");
+    });
+  }
+
+  document.querySelectorAll(".saas-try-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (chip.dataset.class && heroClassSelect) heroClassSelect.value = chip.dataset.class;
+      if (heroQuestionInput && chip.dataset.q) heroQuestionInput.value = chip.dataset.q;
+      heroAskForm.requestSubmit();
+    });
+  });
+
+  document.querySelectorAll(".saas-feature-open").forEach((el) => {
+    el.addEventListener("click", () => {
+      const act = el.dataset.action;
+      ragPage.scrollIntoView({ behavior: "smooth" });
+      if (act === "grader" && graderModal) graderModal.classList.remove("hidden");
+      else if (act === "worksheet" && worksheetModal) worksheetModal.classList.remove("hidden");
+      else if (act === "graph" && typeof openGraphLabWith === "function") openGraphLabWith();
+      else if (act === "mastery" && typeof loadMasteryModal === "function") loadMasteryModal();
+      else questionInput.focus();
+    });
+  });
 
   // ==================== BIG TRANSLUCENT BACKGROUND LEFT-TO-RIGHT QUOTES & DISCOVERIES ====================
   const bgDiscoveryBackdrop = document.getElementById("bgDiscoveryBackdrop");

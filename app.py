@@ -20,6 +20,7 @@ from src.ocr_vision import LocalRapidOCR, OpenRouterVisionDescriber, extract_que
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever
 from src.subject_store import ALLOWED_SUBJECTS, SubjectStore, export_notes_pdf, export_worksheet_pdf
+from src.tiers import ProTierRequiredError, QuotaExceededError, TierManager
 
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -106,10 +107,15 @@ class FolderIngestRequest(BaseModel):
     default_class: int = Field(default=10, ge=1, le=12)
 
 
+class TierUpgradeRequest(BaseModel):
+    license_key: str = Field(..., min_length=3, max_length=120)
+
+
 class AppState:
     settings: Settings
     store: SubjectStore | None = None
     mastery: MasteryTracker | None = None
+    tiers: TierManager | None = None
     retriever: HybridRetriever | None = None
     rag: MathsRAGPipeline | None = None
     pdf_map: dict[str, Path] = {}
@@ -125,10 +131,48 @@ def _get_mastery() -> MasteryTracker:
     return state.mastery
 
 
+def _get_tiers() -> TierManager:
+    settings = getattr(state, "settings", None) or get_settings()
+    if state.tiers is None:
+        state.tiers = TierManager(
+            settings.processed_dir / "usage_tiers.db",
+            pro_access_code=settings.pro_access_code,
+        )
+    return state.tiers
+
+
+def _client_id(request: Request) -> str:
+    return TierManager.clean_client_id(request.headers.get("X-Client-Id"))
+
+
+def _enforce_tier(
+    request: Request,
+    action: str,
+    model: str | None = None,
+    consume: bool = True,
+) -> tuple[str, str]:
+    cid = _client_id(request)
+    tm = _get_tiers()
+    try:
+        tm.check_model_allowed(cid, model)
+        tm.check_quota(cid, action)
+        if consume:
+            tm.record_usage(cid, action)
+        return cid, tm.get_plan(cid)
+    except ProTierRequiredError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except QuotaExceededError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
 def load_pipeline(settings: Settings) -> None:
     state.settings = settings
     state.store = SubjectStore(settings=settings)
     state.mastery = MasteryTracker(settings.processed_dir / "mastery.db")
+    state.tiers = TierManager(
+        settings.processed_dir / "usage_tiers.db",
+        pro_access_code=settings.pro_access_code,
+    )
     state.retriever = state.store.retrievers.get("mathematics")
     state.rag = state.store.rags.get("mathematics")
     state.pdf_map = state.store.pdf_maps.get("mathematics", {})
@@ -189,7 +233,7 @@ def serve_ui() -> FileResponse:
 
 
 @app.get("/api/health")
-def health(subject: SubjectType = "mathematics") -> dict:
+def health(request: Request, subject: SubjectType = "mathematics") -> dict:
     settings = getattr(state, "settings", None) or get_settings()
     subjects_info = state.store.subject_status() if state.store is not None else {}
     current = subjects_info.get(subject, {})
@@ -228,7 +272,56 @@ def health(subject: SubjectType = "mathematics") -> dict:
         "index_info": index_info,
         "manifest": manifest_summary,
         "cache": cache_stats,
+        "tier": _get_tiers().status(_client_id(request)),
     }
+
+
+@app.get("/api/tier")
+def get_tier_status(request: Request) -> dict:
+    """Return current Free/Pro plan, allowed models, and today's quota counters."""
+    return _get_tiers().status(_client_id(request))
+
+
+@app.post("/api/tier/upgrade")
+def upgrade_tier(req: TierUpgradeRequest, request: Request) -> dict:
+    """Activate Pro Tier using a valid Pro license key."""
+    try:
+        return _get_tiers().upgrade_with_code(_client_id(request), req.license_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@app.post("/api/tier/downgrade")
+def downgrade_tier(request: Request) -> dict:
+    """Switch client back to Free Tier."""
+    cid = _client_id(request)
+    _get_tiers().set_plan(cid, "free")
+    return _get_tiers().status(cid)
+
+
+@app.post("/api/webhook/razorpay")
+async def razorpay_billing_webhook(request: Request) -> dict:
+    """Razorpay payment.captured webhook to upgrade a student/tutor to Pro automatically."""
+    settings = getattr(state, "settings", None) or get_settings()
+    body = await request.body()
+    sig = request.headers.get("X-Razorpay-Signature", "")
+    if not settings.razorpay_webhook_secret:
+        raise HTTPException(status_code=503, detail="RAZORPAY_WEBHOOK_SECRET not configured.")
+    if not TierManager.verify_razorpay_signature(body, sig, settings.razorpay_webhook_secret):
+        raise HTTPException(status_code=403, detail="Invalid Razorpay webhook signature.")
+    payload = json.loads(body.decode("utf-8"))
+    event = payload.get("event", "")
+    notes = (
+        payload.get("payload", {})
+        .get("payment", {})
+        .get("entity", {})
+        .get("notes", {})
+    )
+    target_cid = TierManager.clean_client_id(notes.get("client_id"))
+    if event in {"payment.captured", "subscription.charged"}:
+        _get_tiers().set_plan(target_cid, "pro")
+        return {"ok": True, "upgraded": target_cid, "plan": "pro"}
+    return {"ok": True, "ignored_event": event}
 
 
 @app.get("/api/subjects")
@@ -301,11 +394,13 @@ def serve_pdf(file_name: str, subject: SubjectType = "mathematics") -> FileRespo
 
 @app.post("/api/upload")
 async def upload_documents(
+    request: Request,
     subject: UploadSubjectType = Form("notes"),
     class_num: int = Form(10, ge=1, le=12),
     files: list[UploadFile] = File(...),
 ) -> dict:
     """Upload PDF/TXT/MD study files for Science, Physics, Chemistry, Biology, PYQs, or Notes."""
+    _enforce_tier(request, action="upload")
     if state.store is None:
         state.store = SubjectStore(settings=getattr(state, "settings", None) or get_settings())
     payloads: list[tuple[str, bytes]] = []
@@ -407,6 +502,7 @@ async def ocr_question_image(
 
 @app.post("/api/grade-answer")
 async def grade_student_answer(
+    request: Request,
     file: UploadFile | None = File(default=None),
     student_text: str = Form(""),
     question: str = Form(""),
@@ -417,6 +513,9 @@ async def grade_student_answer(
     model: str | None = Form(None),
 ) -> dict:
     """Grade a student's handwritten solution photo (or pasted work) using CBSE step-marking rules."""
+    _, plan = _enforce_tier(request, action="grade", model=model, consume=False)
+    if plan == "free" and max_marks > 5:
+        raise HTTPException(status_code=403, detail="Grading >5-mark answers requires Pro Tier.")
     rag = _get_rag(subject)
     extracted_work = student_text.strip()
     if file is not None:
@@ -432,7 +531,7 @@ async def grade_student_answer(
     if not extracted_work:
         raise HTTPException(status_code=400, detail="Upload an answer sheet photo or paste student solution steps.")
     try:
-        return rag.grade_answer_sheet(
+        graded = rag.grade_answer_sheet(
             student_work=extracted_work,
             question=question,
             max_marks=max_marks,
@@ -440,6 +539,8 @@ async def grade_student_answer(
             language=language,
             model=model,
         )
+        _get_tiers().record_usage(_client_id(request), "grade")
+        return graded
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Answer grading failed: {exc}") from exc
 
@@ -464,13 +565,17 @@ def record_mastery(req: MasteryRecordRequest) -> dict:
 
 
 @app.post("/api/worksheet")
-def create_worksheet(req: WorksheetRequest) -> dict:
+def create_worksheet(req: WorksheetRequest, request: Request) -> dict:
     """Generate a Teacher Question Paper + Step-by-Step Solution Key grounded in NCERT."""
+    cid, plan = _enforce_tier(request, action="worksheet", model=req.model, consume=False)
+    total_requested = req.num_mcq + req.num_short + req.num_long
+    if plan == "free" and total_requested > 10:
+        raise HTTPException(status_code=403, detail="Free Tier worksheets support up to 10 questions. Upgrade to Pro for full-length papers.")
     rag = _get_rag(req.subject)
-    if req.num_mcq + req.num_short + req.num_long == 0:
+    if total_requested == 0:
         raise HTTPException(status_code=400, detail="Select at least 1 question across MCQ/Short/Long sections.")
     try:
-        return rag.generate_worksheet(
+        ws = rag.generate_worksheet(
             topics=req.topics,
             class_num=req.class_num,
             num_mcq=req.num_mcq,
@@ -480,6 +585,8 @@ def create_worksheet(req: WorksheetRequest) -> dict:
             model=req.model,
             language=req.language,
         )
+        _get_tiers().record_usage(cid, "worksheet")
+        return ws
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
@@ -577,11 +684,12 @@ async def whatsapp_webhook(request: Request) -> Response:
 
 
 @app.post("/api/quiz")
-def create_interactive_quiz(req: QuizRequest) -> dict:
+def create_interactive_quiz(req: QuizRequest, request: Request) -> dict:
     """Generate a structured interactive MCQ exam grounded in NCERT books/notes."""
+    cid, _ = _enforce_tier(request, action="quiz", model=req.model, consume=False)
     rag = _get_rag(req.subject)
     try:
-        return rag.generate_quiz(
+        quiz = rag.generate_quiz(
             topic=req.topic,
             class_num=req.class_num,
             class_mode=req.class_mode,
@@ -591,6 +699,8 @@ def create_interactive_quiz(req: QuizRequest) -> dict:
             include_answers=req.include_answers,
             language=req.language,
         )
+        _get_tiers().record_usage(cid, "quiz")
+        return quiz
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
@@ -611,7 +721,8 @@ def retrieve(req: RetrieveRequest) -> dict:
 
 
 @app.post("/api/ask")
-def ask(req: AskRequest) -> dict:
+def ask(req: AskRequest, request: Request) -> dict:
+    cid, _ = _enforce_tier(request, action="ask", model=req.model, consume=False)
     rag = _get_rag(req.subject)
     try:
         history_dicts = [m.model_dump() for m in req.history] if req.history else None
@@ -627,6 +738,8 @@ def ask(req: AskRequest) -> dict:
             use_cache=req.use_cache,
             language=req.language,
         )
+        if not res.cached and res.sources:
+            _get_tiers().record_usage(cid, "ask")
         return {
             "subject": req.subject,
             "answer": res.answer,
@@ -641,7 +754,8 @@ def ask(req: AskRequest) -> dict:
 
 
 @app.post("/api/ask/stream")
-def ask_stream(req: AskRequest) -> StreamingResponse:
+def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
+    cid, _ = _enforce_tier(request, action="ask", model=req.model, consume=False)
     rag = _get_rag(req.subject)
     history_dicts = [m.model_dump() for m in req.history] if req.history else None
 
@@ -659,6 +773,8 @@ def ask_stream(req: AskRequest) -> StreamingResponse:
                 use_cache=req.use_cache,
                 language=req.language,
             ):
+                if item.get("event") == "done" and not item.get("cached"):
+                    _get_tiers().record_usage(cid, "ask")
                 yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
         except Exception as exc:
             yield f"data: {json.dumps({'event': 'error', 'detail': str(exc)})}\n\n"

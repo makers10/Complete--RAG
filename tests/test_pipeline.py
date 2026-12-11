@@ -603,6 +603,7 @@ def test_part1_saas_features_end_to_end(tmp_path: Path):
     web_app.state.settings = settings
     web_app.state.store = store
     web_app.state.mastery = MasteryTracker(data_dir / "mastery.db")
+    web_app.state.tiers = None
     web_app.state.retriever = store.retrievers["mathematics"]
     web_app.state.rag = store.rags["mathematics"]
 
@@ -670,3 +671,149 @@ def test_part1_saas_features_end_to_end(tmp_path: Path):
 
     assert client.get("/manifest.webmanifest").status_code == 200
     assert client.get("/sw.js").status_code == 200
+
+
+def test_free_and_pro_tiers_and_quotas(tmp_path: Path):
+    import hashlib
+    import hmac
+    import json
+    from fastapi.testclient import TestClient
+    import app as web_app
+    from src.chunker import ChunkRecord
+    from src.config import Settings
+    from src.indexer import build_hybrid_index
+    from src.rag import MathsRAGPipeline
+    from src.retriever import HybridRetriever
+    from src.tiers import TierManager
+
+    class OkCompleter:
+        def complete(self, messages, model, temperature):
+            joined = " ".join(m["content"] for m in messages)
+            if "CBSE Board Examiner" in joined:
+                return json.dumps(
+                    {
+                        "awarded_marks": 4,
+                        "max_marks": 4,
+                        "verdict": "Correct",
+                        "steps_correct": ["Step 1 clear"],
+                        "marks_deducted": [],
+                        "examiner_tip": "Good.",
+                        "model_answer": "$x = 5$.",
+                    }
+                )
+            return (
+                "Bayes Theorem relates conditional probability cleanly across dependent events: "
+                "$P(E_i|A) = \\frac{P(E_i)P(A|E_i)}{\\sum P(E_j)P(A|E_j)}$. [Class 12 | Probability | p.2]"
+            )
+
+    embedder = HashEmbedder()
+    chunks = [
+        ChunkRecord(
+            chunk_id="t1",
+            class_num=12,
+            book_name="Mathematics (Class 12)",
+            part=2,
+            doc_type="chapter",
+            chapter_num=7,
+            chapter_title="Chapter 7: Probability",
+            page_num=2,
+            file_name="lemh207.pdf",
+            section_type="concept",
+            text="Bayes Theorem formula P(E_i|A) = P(E_i)P(A|E_i)/sum P(E_j)P(A|E_j).",
+            search_text="Class 12 | Probability Bayes Theorem",
+        )
+    ]
+    idx_dir = tmp_path / "idx"
+    data_dir = tmp_path / "data"
+    build_hybrid_index(chunks, index_dir=idx_dir, embedding_model_name="hash-test", embedder=embedder)
+    ret = HybridRetriever(index_dir=idx_dir, embedding_model_name="hash-test", embedder=embedder)
+    settings = Settings(
+        openrouter_api_key="",
+        openrouter_model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        ncert_data_dir=tmp_path,
+        embedding_model="hash-test",
+        index_dir=idx_dir,
+        processed_dir=data_dir,
+        top_k=3,
+        cache_db_path=data_dir / "cache.db",
+        pro_access_code="TEST-PRO-KEY",
+        razorpay_webhook_secret="rzp-secret-123",
+    )
+    web_app.state.settings = settings
+    web_app.state.store = None
+    web_app.state.tiers = TierManager(data_dir / "tiers.db", pro_access_code="TEST-PRO-KEY")
+    web_app.state.retriever = ret
+    web_app.state.rag = MathsRAGPipeline(settings=settings, retriever=ret, completer=OkCompleter())
+
+    client = TestClient(web_app.app)
+    hdrs = {"X-Client-Id": "student_free_1"}
+
+    # 1. Starts as Free tier
+    t0 = client.get("/api/tier", headers=hdrs)
+    assert t0.status_code == 200 and t0.json()["plan"] == "free"
+    assert "openai/gpt-4o-mini" not in t0.json()["allowed_models"]
+
+    # 2. Free user blocked from Pro-only model -> 403
+    blocked = client.post(
+        "/api/ask",
+        headers=hdrs,
+        json={"question": "Explain Bayes Theorem", "model": "openai/gpt-4o-mini"},
+    )
+    assert blocked.status_code == 403
+
+    # 3. Free model allowed, cache hit does NOT consume quota
+    ok1 = client.post(
+        "/api/ask",
+        headers=hdrs,
+        json={"question": "Explain Bayes Theorem", "model": "openrouter/free"},
+    )
+    assert ok1.status_code == 200 and ok1.json()["cached"] is False
+    ok2 = client.post(
+        "/api/ask",
+        headers=hdrs,
+        json={"question": "Explain Bayes Theorem", "model": "openrouter/free"},
+    )
+    assert ok2.status_code == 200 and ok2.json()["cached"] is True
+    assert client.get("/api/tier", headers=hdrs).json()["usage"]["ask"]["used"] == 1
+
+    # 4. Daily Free grader quota = 1 -> second call returns 429
+    g1 = client.post("/api/grade-answer", headers=hdrs, data={"student_text": "x=5", "max_marks": "4"})
+    assert g1.status_code == 200
+    g2 = client.post("/api/grade-answer", headers=hdrs, data={"student_text": "x=5", "max_marks": "4"})
+    assert g2.status_code == 429
+
+    # 5. License upgrade -> Pro tier unlocks Pro models & resets limits to 50/day
+    bad_up = client.post("/api/tier/upgrade", headers=hdrs, json={"license_key": "WRONG"})
+    assert bad_up.status_code == 403
+
+    good_up = client.post("/api/tier/upgrade", headers=hdrs, json={"license_key": "TEST-PRO-KEY"})
+    assert good_up.status_code == 200 and good_up.json()["plan"] == "pro"
+    assert "openai/gpt-4o-mini" in good_up.json()["allowed_models"]
+
+    pro_ask = client.post(
+        "/api/ask",
+        headers=hdrs,
+        json={"question": "Explain Bayes Theorem in short", "model": "openai/gpt-4o-mini"},
+    )
+    assert pro_ask.status_code == 200
+    g3 = client.post("/api/grade-answer", headers=hdrs, data={"student_text": "x=5", "max_marks": "8"})
+    assert g3.status_code == 200
+
+    # 6. Razorpay webhook HMAC verification auto-upgrades target client_id
+    rzp_payload = json.dumps(
+        {
+            "event": "payment.captured",
+            "payload": {"payment": {"entity": {"notes": {"client_id": "stu_rzp_99"}}}},
+        }
+    ).encode("utf-8")
+    bad_wh = client.post("/api/webhook/razorpay", content=rzp_payload, headers={"X-Razorpay-Signature": "bad"})
+    assert bad_wh.status_code == 403
+    good_sig = hmac.new(b"rzp-secret-123", rzp_payload, hashlib.sha256).hexdigest()
+    good_wh = client.post("/api/webhook/razorpay", content=rzp_payload, headers={"X-Razorpay-Signature": good_sig})
+    assert good_wh.status_code == 200 and good_wh.json()["plan"] == "pro"
+    assert client.get("/api/tier", headers={"X-Client-Id": "stu_rzp_99"}).json()["plan"] == "pro"
+
+    # 7. Downgrade back to Free works cleanly
+    down = client.post("/api/tier/downgrade", headers=hdrs)
+    assert down.status_code == 200 and down.json()["plan"] == "free"

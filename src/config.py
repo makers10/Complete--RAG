@@ -33,6 +33,8 @@ class Settings:
     enable_ocr: bool = True
     enable_vision: bool = False
     vision_model: str = "nvidia/nemotron-3.5-super-vl:free"
+    pro_access_code: str = "NCERT-PRO-2026"
+    razorpay_webhook_secret: str = ""
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -60,6 +62,8 @@ class Settings:
             enable_ocr=os.getenv("ENABLE_OCR", "true").strip().lower() in {"1", "true", "yes"},
             enable_vision=os.getenv("ENABLE_VISION", "false").strip().lower() in {"1", "true", "yes"},
             vision_model=os.getenv("VISION_MODEL", "nvidia/nemotron-3.5-super-vl:free").strip(),
+            pro_access_code=os.getenv("PRO_ACCESS_CODE", "NCERT-PRO-2026").strip(),
+            razorpay_webhook_secret=os.getenv("RAZORPAY_WEBHOOK_SECRET", "").strip(),
         )
 
 
