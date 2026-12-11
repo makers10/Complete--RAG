@@ -1816,3 +1816,28 @@ html, body {
   border-radius: 5px;
   width: fit-content;
 }
+
+/* ==================== SOCIAL MEDIA SHARE MODAL & BUTTONS ==================== */
+.share-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.share-plat-btn {
+  background: #09090d;
+  color: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 8px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s, border-color 0.18s, transform 0.14s;
+}
+
+.share-plat-btn:hover {
+  background: rgba(220, 38, 38, 0.24);
+  border-color: var(--red-bright);
+  transform: translateY(-1px);
+}

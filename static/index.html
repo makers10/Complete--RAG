@@ -5,9 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#dc2626" />
   <title>NCERT Multi-Subject AI Tutor • Classes 1–12</title>
+  <meta property="og:title" content="NCERT Multi-Subject AI Tutor (Classes 1–12)" />
+  <meta property="og:description" content="Ask doubts in English, Hinglish, or Hindi with NCERT textbook citations, Photo Solver, CBSE Answer Grader, Interactive Graph Lab, and Timed Quizzes." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/static/icon.svg" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="NCERT Multi-Subject AI Tutor (Classes 1–12)" />
+  <meta name="twitter:description" content="Grounded NCERT Maths, Science & Exam Preparation AI Tutor with Photo Solver & Graph Lab." />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="/static/styles.css?v=14" />
+  <link rel="stylesheet" href="/static/styles.css?v=15" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -24,7 +31,8 @@
           <span class="pulse-dot"></span>
           <span>NCERT Mathematics • Classes 1 to 12 • Streaming AI Tutor</span>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+          <button id="heroShareBtn" class="orange-outline-btn" type="button">📤 Share</button>
           <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="orange-outline-btn" style="text-decoration:none;">Download Architecture PDF ↓</a>
           <button id="heroMotionBtn" class="orange-outline-btn" type="button">Pause Animation</button>
         </div>
@@ -245,6 +253,7 @@
         </div>
 
         <a href="/api/architecture-pdf" download="NCERT_Maths_RAG_Architecture.pdf" class="ghost-btn" style="text-align:center;text-decoration:none;">Download Architecture PDF ↓</a>
+        <button id="openShareModalBtn" class="ghost-btn" type="button">📤 Share on Social Media</button>
 
         <div class="sidebar-footer">
           <button id="scrollUpBtn" class="ghost-btn" type="button">↑ Snail Hero</button>
@@ -577,6 +586,38 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=14"></script>
+  <!-- UNIVERSAL SOCIAL MEDIA SHARE MODAL -->
+  <div id="shareModal" class="pdf-modal hidden" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="pdf-modal-box modal-small">
+      <div class="pdf-modal-head">
+        <span id="shareModalTitle">Share on Every Social Platform</span>
+        <button id="closeShareModal" class="orange-outline-btn" type="button">Close ✕</button>
+      </div>
+      <div class="upload-form">
+        <div class="control-group">
+          <label for="shareTextPreview">Editable Share Message &amp; Link</label>
+          <textarea id="shareTextPreview" class="dark-text-input" rows="4"></textarea>
+        </div>
+        <div class="share-platform-grid" id="sharePlatformGrid">
+          <button type="button" class="share-plat-btn" data-platform="whatsapp">WhatsApp</button>
+          <button type="button" class="share-plat-btn" data-platform="telegram">Telegram</button>
+          <button type="button" class="share-plat-btn" data-platform="x">X / Twitter</button>
+          <button type="button" class="share-plat-btn" data-platform="linkedin">LinkedIn</button>
+          <button type="button" class="share-plat-btn" data-platform="facebook">Facebook</button>
+          <button type="button" class="share-plat-btn" data-platform="reddit">Reddit</button>
+          <button type="button" class="share-plat-btn" data-platform="threads">Threads</button>
+          <button type="button" class="share-plat-btn" data-platform="pinterest">Pinterest</button>
+          <button type="button" class="share-plat-btn" data-platform="email">Email</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="nativeShareBtn" class="orange-cta-btn" style="flex:1;">📱 System Share (Instagram / Discord / More)</button>
+          <button type="button" id="copyShareBtn" class="open-pdf-btn" style="padding:10px 14px;">📋 Copy Text &amp; Link</button>
+        </div>
+        <div id="shareStatusText" class="upload-status"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>

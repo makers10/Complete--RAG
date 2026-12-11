@@ -892,6 +892,7 @@
         <span class="meta-label">${escapeHtml(subj.toUpperCase())} • ${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • Streaming...</span>
         <div class="msg-meta-actions">
           <button type="button" class="speak-btn hidden">🔊 Read Aloud</button>
+          <button type="button" class="speak-btn share-answer-btn hidden">📤 Share</button>
           <span class="cat-slot"></span>
         </div>
       </div>
@@ -911,6 +912,7 @@
     const metaLabel = msgEl.querySelector(".meta-label");
     const catSlot = msgEl.querySelector(".cat-slot");
     const speakBtn = msgEl.querySelector(".speak-btn");
+    const shareAnswerBtn = msgEl.querySelector(".share-answer-btn");
     const yawnBox = msgEl.querySelector(".cat-yawn-box");
     const answerBody = msgEl.querySelector(".answer-body");
     const sourcesContainer = msgEl.querySelector(".sources-container");
@@ -990,6 +992,13 @@
       if (fullAnswer.trim() && speakBtn && "speechSynthesis" in window) {
         speakBtn.classList.remove("hidden");
         speakBtn.addEventListener("click", () => toggleReadAloud(speakBtn, fullAnswer));
+      }
+      if (fullAnswer.trim() && shareAnswerBtn) {
+        shareAnswerBtn.classList.remove("hidden");
+        shareAnswerBtn.addEventListener("click", () => {
+          const cleanExcerpt = fullAnswer.replace(/[#*`]/g, "").slice(0, 220).trim();
+          openShareModal(`NCERT Q: ${questionText}\n\nAnswer: ${cleanExcerpt}...`);
+        });
       }
 
       const plotFormula = extractPlotFormula(questionText + "\n" + fullAnswer);
@@ -1678,13 +1687,23 @@
       resultEl.innerHTML = `
         <div class="quiz-score-banner">
           <div>Score: ${score} / ${questions.length} (${pct}%) • Time: ${formatTime(elapsed)} • <span style="color:#ffd700;">${badge}</span></div>
-          ${
-            wrongQs.length
-              ? `<button type="button" class="open-pdf-btn quiz-explain-wrong-btn">Explain Wrong Answers from NCERT →</button>`
-              : `<button type="button" class="open-pdf-btn quiz-retry-btn">Try Another 5-MCQ Set →</button>`
-          }
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="speak-btn quiz-share-score-btn">📤 Share Score</button>
+            ${
+              wrongQs.length
+                ? `<button type="button" class="open-pdf-btn quiz-explain-wrong-btn">Explain Wrong Answers from NCERT →</button>`
+                : `<button type="button" class="open-pdf-btn quiz-retry-btn">Try Another 5-MCQ Set →</button>`
+            }
+          </div>
         </div>
       `;
+
+      const shareScoreBtn = resultEl.querySelector(".quiz-share-score-btn");
+      if (shareScoreBtn) {
+        shareScoreBtn.addEventListener("click", () => {
+          openShareModal(`I scored ${score}/${questions.length} (${pct}% - ${badge}) on the NCERT "${topic}" timed exam!`);
+        });
+      }
 
       const explainBtn = resultEl.querySelector(".quiz-explain-wrong-btn");
       if (explainBtn) {
@@ -2237,6 +2256,104 @@
         deferredInstallPrompt = null;
       } else if (pwaStatusText) {
         pwaStatusText.textContent = "Use your browser menu (Install App / Add to Home Screen) to install.";
+      }
+    });
+  }
+
+  // ==================== UNIVERSAL SOCIAL MEDIA SHARE MODAL ====================
+  const heroShareBtn = document.getElementById("heroShareBtn");
+  const openShareModalBtn = document.getElementById("openShareModalBtn");
+  const shareModal = document.getElementById("shareModal");
+  const closeShareModal = document.getElementById("closeShareModal");
+  const shareTextPreview = document.getElementById("shareTextPreview");
+  const shareStatusText = document.getElementById("shareStatusText");
+  const nativeShareBtn = document.getElementById("nativeShareBtn");
+  const copyShareBtn = document.getElementById("copyShareBtn");
+
+  function openShareModal(customText = "") {
+    if (!shareModal) return;
+    const shareUrl = window.location.href.split("#")[0];
+    const baseText =
+      customText.trim() ||
+      "Check out this NCERT AI Tutor (Classes 1–12) with Photo Solver, CBSE Answer Grader, Interactive Graph Lab & Timed Quizzes!";
+    shareTextPreview.value = `${baseText}\n\n${shareUrl}`;
+    shareStatusText.textContent = "";
+    shareModal.classList.remove("hidden");
+  }
+
+  function buildPlatformShareUrl(platform, text, url) {
+    const u = encodeURIComponent(url);
+    const t = encodeURIComponent(text);
+    const full = encodeURIComponent(`${text}\n${url}`);
+    switch (platform) {
+      case "whatsapp":
+        return `https://wa.me/?text=${full}`;
+      case "telegram":
+        return `https://t.me/share/url?url=${u}&text=${t}`;
+      case "x":
+        return `https://twitter.com/intent/tweet?text=${t}&url=${u}`;
+      case "linkedin":
+        return `https://www.linkedin.com/sharing/share-offsite/?url=${u}`;
+      case "facebook":
+        return `https://www.facebook.com/sharer/sharer.php?u=${u}&quote=${t}`;
+      case "reddit":
+        return `https://www.reddit.com/submit?url=${u}&title=${t}`;
+      case "threads":
+        return `https://www.threads.net/intent/post?text=${full}`;
+      case "pinterest":
+        return `https://pinterest.com/pin/create/button/?url=${u}&description=${t}`;
+      case "email":
+        return `mailto:?subject=${encodeURIComponent("NCERT Multi-Subject AI Tutor")}&body=${full}`;
+      default:
+        return "";
+    }
+  }
+
+  if (heroShareBtn) heroShareBtn.addEventListener("click", () => openShareModal());
+  if (openShareModalBtn) openShareModalBtn.addEventListener("click", () => openShareModal());
+  if (closeShareModal && shareModal) {
+    closeShareModal.addEventListener("click", () => shareModal.classList.add("hidden"));
+    shareModal.addEventListener("click", (e) => {
+      if (e.target === shareModal) shareModal.classList.add("hidden");
+    });
+  }
+
+  document.querySelectorAll(".share-plat-btn[data-platform]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const url = window.location.href.split("#")[0];
+      const text = shareTextPreview.value.replace(url, "").trim();
+      const target = buildPlatformShareUrl(btn.dataset.platform, text, url);
+      if (target) {
+        window.open(target, "_blank", "noopener,noreferrer");
+        shareStatusText.textContent = `Opened ${btn.textContent} share dialog!`;
+      }
+    });
+  });
+
+  if (nativeShareBtn) {
+    nativeShareBtn.addEventListener("click", async () => {
+      const url = window.location.href.split("#")[0];
+      const text = shareTextPreview.value.replace(url, "").trim();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "NCERT Multi-Subject AI Tutor", text, url });
+          shareStatusText.textContent = "Shared via system share sheet!";
+        } catch (_) {}
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareTextPreview.value);
+        shareStatusText.textContent = "System Share unavailable on this browser — copied text & link to clipboard instead!";
+      }
+    });
+  }
+
+  if (copyShareBtn) {
+    copyShareBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(shareTextPreview.value);
+        shareStatusText.textContent = "✓ Copied text & link! Paste anywhere (Instagram, Discord, YouTube, notes).";
+      } catch (_) {
+        shareTextPreview.select();
+        shareStatusText.textContent = "Text selected — press Ctrl+C to copy.";
       }
     });
   }
