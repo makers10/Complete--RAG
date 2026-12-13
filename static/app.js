@@ -809,54 +809,122 @@
     } catch (_) {}
   });
 
-  const YAWNING_CAT_SVG = `
-    <svg class="cat-yawn-svg" viewBox="0 0 72 60" aria-hidden="true">
-      <g class="cat-yawn-head">
-        <polygon points="10,24 14,5 25,16" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-        <polygon points="54,24 50,5 39,16" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-        <polygon points="14,20 16,10 22,17" fill="#991b1b"/>
-        <polygon points="50,20 48,10 42,17" fill="#991b1b"/>
-        <ellipse cx="32" cy="33" rx="23" ry="20" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-        <path d="M16 28 Q22 23 28 28" fill="none" stroke="#ffd700" stroke-width="2.6" stroke-linecap="round"/>
-        <path d="M36 28 Q42 23 48 28" fill="none" stroke="#ffd700" stroke-width="2.6" stroke-linecap="round"/>
-        <line x1="6" y1="33" x2="17" y2="34" stroke="#a1a1aa" stroke-width="1.2"/>
-        <line x1="7" y1="38" x2="17" y2="37" stroke="#a1a1aa" stroke-width="1.2"/>
-        <line x1="47" y1="34" x2="58" y2="33" stroke="#a1a1aa" stroke-width="1.2"/>
-        <line x1="47" y1="37" x2="57" y2="38" stroke="#a1a1aa" stroke-width="1.2"/>
-        <polygon points="30,33 34,33 32,35.5" fill="#f87171"/>
-        <g class="cat-yawn-mouth">
-          <ellipse cx="32" cy="41" rx="6.5" ry="7.5" fill="#7f1d1d" stroke="#fca5a5" stroke-width="1.2"/>
-          <ellipse cx="32" cy="44" rx="4" ry="3.2" fill="#f43f5e"/>
-        </g>
-        <path d="M18 50 Q32 54 46 50" fill="none" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>
-        <circle cx="32" cy="53" r="3" fill="#ffd700"/>
-      </g>
-      <text class="cat-zzz" x="55" y="14" font-size="10">z</text>
-      <text class="cat-zzz" x="62" y="8" font-size="12">Z</text>
-    </svg>
-  `;
+  function buildSittingCatSvg(mode = "idle") {
+    const svgClass =
+      mode === "yawning"
+        ? "cat-sitting-svg cat-yawn-svg"
+        : mode === "awake"
+          ? "cat-sitting-svg cat-awake-svg"
+          : "cat-sitting-svg cat-welcome-svg";
 
-  const BIG_EYES_CAT_SVG = `
-    <svg width="32" height="28" viewBox="0 0 64 56" aria-hidden="true">
-      <polygon points="10,22 14,4 25,15" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-      <polygon points="54,22 50,4 39,15" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-      <polygon points="14,19 16,9 22,16" fill="#991b1b"/>
-      <polygon points="50,19 48,9 42,16" fill="#991b1b"/>
-      <ellipse cx="32" cy="31" rx="23" ry="20" fill="#18181b" stroke="#ef4444" stroke-width="2"/>
-      <circle class="cat-eye-pupil" cx="22" cy="29" r="7.5" fill="#ffd700"/>
-      <circle class="cat-eye-pupil" cx="42" cy="29" r="7.5" fill="#ffd700"/>
-      <circle class="cat-eye-pupil" cx="22" cy="29" r="4.6" fill="#09090b"/>
-      <circle class="cat-eye-pupil" cx="42" cy="29" r="4.6" fill="#09090b"/>
-      <circle cx="20" cy="26.5" r="2" fill="#ffffff"/>
-      <circle cx="40" cy="26.5" r="2" fill="#ffffff"/>
-      <circle cx="24" cy="31" r="1" fill="#ffffff"/>
-      <circle cx="44" cy="31" r="1" fill="#ffffff"/>
-      <polygon points="30,37 34,37 32,40" fill="#ef4444"/>
-      <path d="M27 42 Q32 45 37 42" fill="none" stroke="#f8fafc" stroke-width="1.6" stroke-linecap="round"/>
-      <path d="M18 48 Q32 52 46 48" fill="none" stroke="#dc2626" stroke-width="3.5" stroke-linecap="round"/>
-      <circle cx="32" cy="51" r="3" fill="#ffd700"/>
-    </svg>
-  `;
+    const eyesAndMouth =
+      mode === "yawning"
+        ? `
+          <path d="M27.5 25.2 Q30.5 22.8 33.5 25.2" fill="none" stroke="#ffd700" stroke-width="2" stroke-linecap="round"/>
+          <path d="M37 25.8 Q40.5 23.2 44 25.8" fill="none" stroke="#ffd700" stroke-width="2" stroke-linecap="round"/>
+          <g class="cat-yawn-mouth">
+            <ellipse cx="30.5" cy="33.5" rx="3.4" ry="4.4" fill="#7f1d1d" stroke="#fca5a5" stroke-width="1"/>
+            <ellipse cx="30.5" cy="35.3" rx="2.1" ry="1.8" fill="#f43f5e"/>
+          </g>
+        `
+        : mode === "awake"
+          ? `
+            <g class="cat-eye-blink">
+              <ellipse cx="30.5" cy="25.5" rx="3.2" ry="3.7" fill="#ffd700"/>
+              <ellipse cx="40.5" cy="26" rx="3.5" ry="3.9" fill="#ffd700"/>
+              <ellipse cx="30.2" cy="25.5" rx="1.9" ry="2.6" fill="#09090b"/>
+              <ellipse cx="40.2" cy="26" rx="2.1" ry="2.7" fill="#09090b"/>
+              <circle cx="29.4" cy="24.2" r="1.05" fill="#ffffff"/>
+              <circle cx="39.3" cy="24.6" r="1.15" fill="#ffffff"/>
+            </g>
+            <path d="M27.5 32.8 Q29.5 34.4 31.2 32.8 Q33 34.4 34.8 32.8" fill="none" stroke="#e4e4e7" stroke-width="1.2" stroke-linecap="round"/>
+          `
+          : `
+            <g class="cat-eye-blink">
+              <ellipse cx="30.5" cy="25.6" rx="2.7" ry="2.9" fill="#f59e0b"/>
+              <ellipse cx="40.2" cy="26.1" rx="2.9" ry="3.1" fill="#ffd700"/>
+              <ellipse class="cat-pupil-glance" cx="30.2" cy="25.6" rx="1.1" ry="2.2" fill="#09090b"/>
+              <ellipse class="cat-pupil-glance" cx="39.9" cy="26.1" rx="1.2" ry="2.3" fill="#09090b"/>
+              <circle cx="29.5" cy="24.5" r="0.85" fill="#ffffff"/>
+              <circle cx="39.1" cy="24.9" r="0.95" fill="#ffffff"/>
+            </g>
+            <path d="M28.2 33 Q30 34.2 31.6 33 Q33.2 34.2 34.8 33" fill="none" stroke="#d4d4d8" stroke-width="1.15" stroke-linecap="round"/>
+          `;
+
+    const zzzMarkup =
+      mode === "yawning"
+        ? `
+          <text class="cat-zzz" x="58" y="16" font-size="11">z</text>
+          <text class="cat-zzz cat-zzz-2" x="67" y="9" font-size="13">Z</text>
+        `
+        : "";
+
+    return `
+      <svg class="${svgClass}" viewBox="0 0 130 98" aria-hidden="true">
+        <ellipse class="cat-shadow" cx="61" cy="88.5" rx="35" ry="4.8" fill="rgba(0,0,0,0.52)"/>
+        <g class="cat-tail">
+          <path d="M 74 79 C 95 82, 115 70, 114 48 C 113 33, 102 27, 97 32 C 93 36, 98 43, 100 50 C 102 65, 89 72, 72 72 Z"
+                fill="#141418" stroke="#ef4444" stroke-width="1.45" stroke-linejoin="round"/>
+          <path d="M 83 75 C 97 73, 107 62, 106 47" fill="none" stroke="rgba(255,215,0,0.22)" stroke-width="1.1" stroke-linecap="round"/>
+        </g>
+        <g class="cat-body">
+          <path d="M 46 35 C 58 38, 74 47, 78 63 C 80 73, 76 81, 69 85 L 55 85 C 52 82, 52 76, 53 72 C 46 72, 37 71, 33 65 C 28 56, 30 44, 34 37 Z"
+                fill="#17171d" stroke="#ef4444" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M 35 42 C 32 50, 33 60, 39 66" fill="none" stroke="#2e2e38" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M 63 55 C 73 61, 73 76, 60 82" fill="none" stroke="rgba(239,68,68,0.48)" stroke-width="1.35" stroke-linecap="round"/>
+          <ellipse cx="64" cy="83.8" rx="6.5" ry="3.2" fill="#17171d" stroke="#ef4444" stroke-width="1.35"/>
+          <path d="M 34 38.5 Q 41 43 48 37.8" fill="none" stroke="#dc2626" stroke-width="2.8" stroke-linecap="round"/>
+          <circle cx="38" cy="42.5" r="2.3" fill="#ffd700"/>
+        </g>
+        <g class="cat-paw-far">
+          <path d="M 35 55 C 33 65, 32 76, 31 83 C 31 86.2, 37.5 86.2, 39 83 L 40.5 60"
+                fill="#121217" stroke="#ef4444" stroke-width="1.4" stroke-linejoin="round"/>
+        </g>
+        <g class="cat-paw-near">
+          <path d="M 42 54 C 42 65, 42 76, 41 84 C 41 87.2, 48.5 87.2, 50 84 C 50 81.2, 48 79, 47.2 76 L 47.5 56"
+                fill="#1a1a22" stroke="#ef4444" stroke-width="1.45" stroke-linejoin="round"/>
+          <line x1="43.5" y1="86" x2="43.8" y2="83.6" stroke="#ef4444" stroke-width="1" stroke-linecap="round"/>
+          <line x1="46.4" y1="86" x2="46.6" y2="83.6" stroke="#ef4444" stroke-width="1" stroke-linecap="round"/>
+        </g>
+        <g class="cat-head">
+          <g class="cat-ear-far">
+            <path d="M 31.5 21 L 27 5.5 L 39.5 14.5 Z" fill="#17171d" stroke="#ef4444" stroke-width="1.45" stroke-linejoin="round"/>
+            <path d="M 32.5 18.5 L 29.5 9 L 37 14.5 Z" fill="#991b1b"/>
+          </g>
+          <path d="M 31 21 C 35 14.5, 47.5 14.5, 52 21.5 C 55.2 27.5, 53 35.5, 46 38.2 C 40.5 40.2, 33.8 39.2, 29.5 35.5 C 25.5 33.5, 24.8 29.2, 26.8 26.2 C 28 24.4, 29.6 22.8, 31 21 Z"
+                fill="#1a1a22" stroke="#ef4444" stroke-width="1.5" stroke-linejoin="round"/>
+          <g class="cat-ear-near">
+            <path d="M 41.5 15.5 L 49.5 3.5 L 52 20.5 Z" fill="#17171d" stroke="#ef4444" stroke-width="1.45" stroke-linejoin="round"/>
+            <path d="M 43.8 16 L 48.8 7 L 50.2 18.8 Z" fill="#991b1b"/>
+          </g>
+          ${eyesAndMouth}
+          <polygon points="26.8,29.5 29.8,29.5 28.2,31.6" fill="#f87171"/>
+          <path d="M 27.5 31 Q 17 29 12.5 31" fill="none" stroke="#a1a1aa" stroke-width="0.95" stroke-linecap="round"/>
+          <path d="M 27.5 32.5 Q 17 33.2 13.5 35.4" fill="none" stroke="#a1a1aa" stroke-width="0.95" stroke-linecap="round"/>
+          <path d="M 35 32 Q 44.5 32.8 50.5 35" fill="none" stroke="#a1a1aa" stroke-width="0.95" stroke-linecap="round"/>
+          <path d="M 35 33.8 Q 44 35.2 49.5 38" fill="none" stroke="#a1a1aa" stroke-width="0.95" stroke-linecap="round"/>
+        </g>
+        ${zzzMarkup}
+      </svg>
+    `;
+  }
+
+  function mountWelcomeCat(mountEl) {
+    if (!mountEl) return;
+    mountEl.innerHTML = buildSittingCatSvg("idle");
+    const svg = mountEl.querySelector(".cat-welcome-svg");
+    if (!svg) return;
+    mountEl.addEventListener("click", () => {
+      svg.classList.remove("cat-petted");
+      void svg.offsetWidth;
+      svg.classList.add("cat-petted");
+    });
+  }
+
+  mountWelcomeCat(document.getElementById("welcomeCatMount"));
+
+  const YAWNING_CAT_SVG = buildSittingCatSvg("yawning");
+  const BIG_EYES_CAT_SVG = buildSittingCatSvg("awake");
 
   function buildSourcesHtml(sources) {
     if (!sources.length) return "";
@@ -1213,10 +1281,14 @@
     studySession = [];
     chatFeed.innerHTML = `
       <div class="welcome-card">
-        <h3>Ask any NCERT question (Mathematics, Science &amp; Custom Notes)</h3>
-        <p>Chat &amp; follow-up memory cleared.</p>
+        <div class="welcome-copy">
+          <h3>Ask any NCERT question (Mathematics, Science &amp; Custom Notes)</h3>
+          <p>Chat &amp; follow-up memory cleared.</p>
+        </div>
+        <div class="welcome-cat-wrap" id="welcomeCatMount" title="Click to pet the NCERT Study Cat"></div>
       </div>
     `;
+    mountWelcomeCat(chatFeed.querySelector("#welcomeCatMount"));
   });
 
   // ==================== SYLLABUS BROWSER ====================

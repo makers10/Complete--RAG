@@ -1030,10 +1030,34 @@ html, body {
 }
 
 .welcome-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   background: linear-gradient(135deg, rgba(153, 27, 27, 0.24), rgba(24, 24, 27, 0.85));
   border: 1px solid var(--border-strong);
   border-radius: 14px;
-  padding: 16px 20px;
+  padding: 14px 20px;
+}
+
+.welcome-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.welcome-cat-wrap {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 2px 4px 0;
+  cursor: pointer;
+  border-radius: 12px;
+  transition: transform 0.25s ease;
+}
+
+.welcome-cat-wrap:hover {
+  transform: translateY(-2px);
 }
 
 .welcome-card h3 {
@@ -1085,7 +1109,7 @@ html, body {
   font-weight: 700;
 }
 
-/* Yawning Cat while retrieving/waiting + Big Eyes Cat on completion */
+/* Moving Sitting Cat (Idle Companion, Yawning Retriever, Awake Big-Eyes) */
 .cat-yawn-box {
   display: flex;
   align-items: center;
@@ -1097,42 +1121,205 @@ html, body {
   border: 1px dashed rgba(239, 68, 68, 0.45);
 }
 
-.cat-yawn-svg {
-  width: 62px;
-  height: 54px;
+.cat-sitting-svg {
   flex-shrink: 0;
+  overflow: visible;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
 }
 
-.cat-yawn-mouth {
-  transform-origin: 32px 39px;
-  animation: catYawn 2.2s ease-in-out infinite;
+.cat-welcome-svg {
+  width: 118px;
+  height: 88px;
 }
 
-.cat-yawn-head {
-  transform-origin: center;
-  animation: catHeadTilt 2.2s ease-in-out infinite;
+.cat-yawn-svg {
+  width: 96px;
+  height: 74px;
+}
+
+.cat-awake-svg {
+  width: 44px;
+  height: 34px;
+}
+
+.cat-sitting-svg .cat-shadow {
+  transform-origin: 61px 88.5px;
+  animation: catShadowBreath 3.6s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-tail {
+  transform-origin: 74px 76px;
+  animation: catTailSway 3.4s ease-in-out infinite;
+}
+
+.cat-yawn-svg .cat-tail {
+  animation: catTailLazy 4.2s ease-in-out infinite;
+}
+
+.cat-awake-svg .cat-tail {
+  animation: catTailAlert 1.7s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-body {
+  transform-origin: 54px 84px;
+  animation: catBodyBreathe 3.6s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-paw-near {
+  transform-origin: 44px 56px;
+  animation: catPawMove 4.6s ease-in-out infinite;
+}
+
+.cat-yawn-svg .cat-paw-near {
+  animation: catPawStretch 2.6s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-ear-near {
+  transform-origin: 47px 17px;
+  animation: catEarTwitch 5.2s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-ear-far {
+  transform-origin: 34px 18px;
+  animation: catEarFarTwitch 7.4s ease-in-out infinite;
+}
+
+.cat-welcome-svg .cat-head {
+  transform-origin: 41px 36px;
+  animation: catHeadObserve 6.5s ease-in-out infinite;
+}
+
+.cat-yawn-svg .cat-head {
+  transform-origin: 41px 36px;
+  animation: catHeadYawnTilt 2.6s ease-in-out infinite;
+}
+
+.cat-awake-svg .cat-head {
+  transform-origin: 41px 36px;
+  animation: catHeadAlert 2.4s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-yawn-mouth {
+  transform-origin: 30.5px 32px;
+  animation: catYawn 2.6s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-eye-blink {
+  transform-origin: 35px 26px;
+  animation: catEyeBlink 4.1s ease-in-out infinite;
+}
+
+.cat-sitting-svg .cat-pupil-glance {
+  animation: catPupilGlance 5.5s ease-in-out infinite;
+}
+
+.cat-welcome-svg.cat-petted {
+  animation: catPetPurr 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 0 14px rgba(255, 215, 0, 0.45));
 }
 
 .cat-zzz {
   font-family: "JetBrains Mono", Consolas, monospace;
   font-weight: 800;
   fill: #ffd700;
-  animation: zzzFloat 2.2s ease-in-out infinite;
+  animation: zzzFloat 2.6s ease-in-out infinite;
+}
+
+.cat-zzz-2 {
+  animation-delay: 0.45s;
+}
+
+@keyframes catBodyBreathe {
+  0%, 100% { transform: scaleY(1) scaleX(1); }
+  50% { transform: scaleY(1.032) scaleX(0.988); }
+}
+
+@keyframes catShadowBreath {
+  0%, 100% { transform: scaleX(1); opacity: 0.55; }
+  50% { transform: scaleX(0.95); opacity: 0.42; }
+}
+
+@keyframes catTailSway {
+  0%, 100% { transform: rotate(-5deg); }
+  35% { transform: rotate(9deg); }
+  70% { transform: rotate(-2deg); }
+}
+
+@keyframes catTailLazy {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(6deg); }
+}
+
+@keyframes catTailAlert {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(12deg); }
+}
+
+@keyframes catPawMove {
+  0%, 62%, 100% { transform: rotate(0deg) translateY(0px); }
+  72% { transform: rotate(7deg) translate(-1px, -2.5px); }
+  82% { transform: rotate(0deg) translateY(0px); }
+  90% { transform: rotate(5deg) translate(-0.8px, -1.8px); }
+}
+
+@keyframes catPawStretch {
+  0%, 20%, 85%, 100% { transform: rotate(0deg) translate(0px, 0px); }
+  45%, 62% { transform: rotate(11deg) translate(-2px, -1.2px); }
+}
+
+@keyframes catEarTwitch {
+  0%, 76%, 86%, 100% { transform: rotate(0deg); }
+  80% { transform: rotate(12deg); }
+  83% { transform: rotate(-4deg); }
+}
+
+@keyframes catEarFarTwitch {
+  0%, 84%, 94%, 100% { transform: rotate(0deg); }
+  88% { transform: rotate(-10deg); }
+}
+
+@keyframes catHeadObserve {
+  0%, 28%, 100% { transform: rotate(0deg) translateY(0px); }
+  42%, 55% { transform: rotate(-4.5deg) translateY(-1px); }
+  72%, 82% { transform: rotate(3.5deg) translateY(0.5px); }
+}
+
+@keyframes catHeadYawnTilt {
+  0%, 15%, 85%, 100% { transform: translateY(0px) rotate(0deg); }
+  45%, 60% { transform: translateY(-1.5px) rotate(8deg); }
+}
+
+@keyframes catHeadAlert {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-1.5px) rotate(-3.5deg); }
 }
 
 @keyframes catYawn {
-  0%, 15%, 85%, 100% { transform: scaleY(0.22) scaleX(0.65); opacity: 0.7; }
-  45%, 60% { transform: scaleY(1.2) scaleX(1.05); opacity: 1; }
+  0%, 15%, 85%, 100% { transform: scaleY(0.18) scaleX(0.65); opacity: 0.65; }
+  45%, 60% { transform: scaleY(1.22) scaleX(1.06); opacity: 1; }
 }
 
-@keyframes catHeadTilt {
-  0%, 15%, 85%, 100% { transform: translateY(0px) rotate(0deg); }
-  45%, 60% { transform: translateY(-2px) rotate(-4deg); }
+@keyframes catEyeBlink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  95.5% { transform: scaleY(0.1); }
+}
+
+@keyframes catPupilGlance {
+  0%, 35%, 100% { transform: translateX(0px); }
+  48%, 62% { transform: translateX(-1px); }
+  75%, 88% { transform: translateX(0.9px); }
+}
+
+@keyframes catPetPurr {
+  0% { transform: scale(1) translateY(0px); }
+  35% { transform: scale(1.06, 0.94) translateY(2px); }
+  70% { transform: scale(0.98, 1.05) translateY(-3px); }
+  100% { transform: scale(1) translateY(0px); }
 }
 
 @keyframes zzzFloat {
-  0%, 100% { opacity: 0.2; transform: translate(0px, 2px); }
-  50% { opacity: 0.95; transform: translate(3px, -4px); }
+  0%, 100% { opacity: 0.25; transform: translate(0px, 2px); }
+  50% { opacity: 0.95; transform: translate(4px, -5px); }
 }
 
 .cat-yawn-text {
@@ -1155,7 +1342,7 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 9px 3px 5px;
+  padding: 3px 10px 3px 6px;
   border-radius: 999px;
   background: rgba(9, 9, 11, 0.92);
   border: 1px solid rgba(255, 215, 0, 0.55);
@@ -1169,16 +1356,6 @@ html, body {
   0% { transform: scale(0.7); opacity: 0; }
   70% { transform: scale(1.1); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
-}
-
-.cat-eye-pupil {
-  transform-origin: center;
-  animation: eyeBlink 3.2s infinite;
-}
-
-@keyframes eyeBlink {
-  0%, 92%, 100% { transform: scaleY(1); }
-  96% { transform: scaleY(0.12); }
 }
 
 .answer-body h3,
@@ -1435,6 +1612,10 @@ html, body {
   }
   .hero-overlay {
     padding: 16px;
+  }
+  .welcome-card {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 
