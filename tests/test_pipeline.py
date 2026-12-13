@@ -814,6 +814,14 @@ def test_free_and_pro_tiers_and_quotas(tmp_path: Path):
     assert good_wh.status_code == 200 and good_wh.json()["plan"] == "pro"
     assert client.get("/api/tier", headers={"X-Client-Id": "stu_rzp_99"}).json()["plan"] == "pro"
 
-    # 7. Downgrade back to Free works cleanly
+    # 7. Deep Research tutor mode works with use_cache=False
+    res_research = client.post(
+        "/api/ask",
+        headers=hdrs,
+        json={"question": "Bayes Theorem deep proof", "tutor_mode": "research", "top_k": 10, "use_cache": False},
+    )
+    assert res_research.status_code == 200 and res_research.json()["tutor_mode"] == "research"
+
+    # 8. Downgrade back to Free works cleanly
     down = client.post("/api/tier/downgrade", headers=hdrs)
     assert down.status_code == 200 and down.json()["plan"] == "free"

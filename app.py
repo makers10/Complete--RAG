@@ -44,7 +44,7 @@ class AskRequest(BaseModel):
     top_k: int = Field(default=6, ge=1, le=15)
     model: str | None = None
     include_answers: bool = True
-    tutor_mode: Literal["simple", "step_by_step", "hint", "quiz"] = "simple"
+    tutor_mode: Literal["simple", "step_by_step", "hint", "quiz", "research"] = "simple"
     language: LanguageType = "english"
     history: list[HistoryMessage] | None = None
     use_cache: bool = True

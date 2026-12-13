@@ -46,6 +46,14 @@ TUTOR_MODE_INSTRUCTIONS = {
         "- Include a collapsible/clear **Answer Key & 1-Line Explanations** section at the very end.\n"
         "- Cite `[Class X | Chapter Title | Page Y]`."
     ),
+    "research": (
+        "Perform a thorough **Multi-Chapter Deep NCERT Research Brief** using ALL provided textbook excerpts:\n"
+        "1. **Core Concept & Intuition:** Explain why this idea exists and how it works conceptually.\n"
+        "2. **Exact Definitions, Formulas & Proofs:** Give rigorous NCERT statements and derivations in LaTeX (`$...$`, `$$...$$`).\n"
+        "3. **Cross-Class Curriculum Progression:** Highlight how foundational chapters and higher classes connect inside the excerpts.\n"
+        "4. **Exam Edge Cases, Common Mistakes & Worked Examples:** Walk through key variations tested in CBSE exams.\n"
+        "5. **Full Page Citations:** List every `[Class X | Chapter Title | Page Y]` used."
+    ),
 }
 
 LANGUAGE_INSTRUCTIONS = {
@@ -333,7 +341,8 @@ class MathsRAGPipeline:
                     messages.append({"role": role, "content": content[:800]})
 
         class_hint = f"Target Level: Class {class_num}" if class_num else "Target Level: Classes 1-12"
-        context_text = format_context(chunks)
+        max_ctx_chunks = 8 if tutor_mode == "research" else 4
+        context_text = format_context(chunks, max_chunks=max_ctx_chunks)
         user_message = (
             f"{class_hint}{cross_class_note}\n\n"
             f"NCERT Textbook Excerpts:\n{context_text}\n\n"

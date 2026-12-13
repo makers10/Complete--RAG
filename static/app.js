@@ -889,34 +889,141 @@
   function appendUserMessage(text, classLabel) {
     const div = document.createElement("div");
     div.className = "msg user";
-    div.innerHTML = `<div style="font-size:0.74rem;opacity:0.85;margin-bottom:4px;">${escapeHtml(classLabel)}</div>${escapeHtml(text)}`;
+
+    const head = document.createElement("div");
+    head.className = "user-msg-head";
+    const meta = document.createElement("span");
+    meta.className = "user-msg-meta";
+    meta.textContent = classLabel;
+
+    const actions = document.createElement("div");
+    actions.className = "user-msg-actions";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "user-action-pill";
+    copyBtn.title = "Copy this query to clipboard";
+    copyBtn.textContent = "📋 Copy";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = "✓ Copied";
+      } catch (_) {
+        questionInput.value = text;
+        questionInput.select();
+        copyBtn.textContent = "In Box ✓";
+      }
+      setTimeout(() => { copyBtn.textContent = "📋 Copy"; }, 1600);
+    });
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "user-action-pill";
+    editBtn.title = "Edit and re-run this query";
+    editBtn.textContent = "✏️ Edit";
+
+    const researchBtn = document.createElement("button");
+    researchBtn.type = "button";
+    researchBtn.className = "user-action-pill";
+    researchBtn.title = "Run deep multi-chapter NCERT research on this query";
+    researchBtn.textContent = "🔎 Research";
+    researchBtn.addEventListener("click", () => {
+      submitQuestion(text, { tutorMode: "research", topK: 10, useCache: false });
+    });
+
+    actions.append(copyBtn, editBtn, researchBtn);
+    head.append(meta, actions);
+
+    const body = document.createElement("div");
+    body.textContent = text;
+    div.append(head, body);
+
+    editBtn.addEventListener("click", () => {
+      if (div.querySelector(".user-edit-wrap")) return;
+      body.classList.add("hidden");
+      const wrap = document.createElement("div");
+      wrap.className = "user-edit-wrap";
+
+      const editor = document.createElement("textarea");
+      editor.className = "user-edit-input";
+      editor.rows = 2;
+      editor.value = text;
+
+      const btnRow = document.createElement("div");
+      btnRow.className = "user-edit-btns";
+
+      const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
+      cancelBtn.className = "user-action-pill";
+      cancelBtn.textContent = "Cancel";
+
+      const saveBtn = document.createElement("button");
+      saveBtn.type = "button";
+      saveBtn.className = "user-action-pill";
+      saveBtn.style.borderColor = "#ffd700";
+      saveBtn.textContent = "Save & Solve →";
+
+      const closeEditor = () => {
+        wrap.remove();
+        body.classList.remove("hidden");
+      };
+
+      const submitEdit = () => {
+        const updated = editor.value.trim();
+        if (!updated) return;
+        closeEditor();
+        submitQuestion(updated);
+      };
+
+      cancelBtn.addEventListener("click", closeEditor);
+      saveBtn.addEventListener("click", submitEdit);
+      editor.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          submitEdit();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          closeEditor();
+        }
+      });
+
+      btnRow.append(cancelBtn, saveBtn);
+      wrap.append(editor, btnRow);
+      div.appendChild(wrap);
+      editor.focus();
+      editor.setSelectionRange(editor.value.length, editor.value.length);
+    });
+
     chatFeed.appendChild(div);
     chatFeed.scrollTop = chatFeed.scrollHeight;
   }
 
-  async function submitQuestion(questionText) {
+  async function submitQuestion(questionText, overrides = {}) {
     const subj = subjectSelect.value || "mathematics";
     const classVal = classSelect.value ? Number(classSelect.value) : null;
-    const tutorMode = tutorModeSelect.value;
+    const tutorMode = overrides.tutorMode || tutorModeSelect.value;
+    const topK = overrides.topK || (tutorMode === "research" ? 10 : 6);
+    const useCache = overrides.useCache !== undefined ? Boolean(overrides.useCache) : tutorMode !== "research";
 
     if (tutorMode === "quiz") {
       await runInteractiveQuiz(questionText, 5);
       return;
     }
 
-    const classLabel = `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • ${tutorMode}`;
+    const classLabel = `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • ${tutorMode === "research" ? "Deep Research" : tutorMode}`;
     appendUserMessage(questionText, classLabel);
 
     sendBtn.disabled = true;
-    sendBtn.querySelector("span").textContent = "Solving...";
+    sendBtn.querySelector("span").textContent = tutorMode === "research" ? "Researching..." : "Solving...";
 
     const msgEl = document.createElement("div");
     msgEl.className = "msg assistant";
     msgEl.innerHTML = `
       <div class="msg-meta">
-        <span class="meta-label">${escapeHtml(subj.toUpperCase())} • ${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • Streaming...</span>
+        <span class="meta-label">${escapeHtml(subj.toUpperCase())} • ${escapeHtml(classVal ? `Class ${classVal}` : "Classes 1–12")} • ${tutorMode === "research" ? "Deep Researching..." : "Streaming..."}</span>
         <div class="msg-meta-actions">
-          <button type="button" class="speak-btn hidden">🔊 Read Aloud</button>
+          <button type="button" class="speak-btn research-answer-btn hidden">🔎 Research Deeper</button>
+          <button type="button" class="speak-btn hidden" data-role="speak">🔊 Read Aloud</button>
           <button type="button" class="speak-btn share-answer-btn hidden">📤 Share</button>
           <span class="cat-slot"></span>
         </div>
@@ -936,7 +1043,8 @@
 
     const metaLabel = msgEl.querySelector(".meta-label");
     const catSlot = msgEl.querySelector(".cat-slot");
-    const speakBtn = msgEl.querySelector(".speak-btn");
+    const speakBtn = msgEl.querySelector('.speak-btn[data-role="speak"]');
+    const researchAnsBtn = msgEl.querySelector(".research-answer-btn");
     const shareAnswerBtn = msgEl.querySelector(".share-answer-btn");
     const yawnBox = msgEl.querySelector(".cat-yawn-box");
     const answerBody = msgEl.querySelector(".answer-body");
@@ -956,11 +1064,12 @@
           subject: subj,
           class_num: classVal,
           class_mode: modeSelect.value,
-          top_k: 6,
+          top_k: topK,
           model: modelSelect.value,
           include_answers: includeAnswersEl.checked,
           tutor_mode: tutorMode,
           language: languageSelect ? languageSelect.value : "english",
+          use_cache: useCache,
           history: chatHistory.slice(-6),
         }),
       });
@@ -1020,6 +1129,12 @@
       if (fullAnswer.trim() && speakBtn && "speechSynthesis" in window) {
         speakBtn.classList.remove("hidden");
         speakBtn.addEventListener("click", () => toggleReadAloud(speakBtn, fullAnswer));
+      }
+      if (fullAnswer.trim() && researchAnsBtn && tutorMode !== "research") {
+        researchAnsBtn.classList.remove("hidden");
+        researchAnsBtn.addEventListener("click", () => {
+          submitQuestion(questionText, { tutorMode: "research", topK: 10, useCache: false });
+        });
       }
       if (fullAnswer.trim() && shareAnswerBtn) {
         shareAnswerBtn.classList.remove("hidden");
