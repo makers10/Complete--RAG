@@ -15,7 +15,7 @@ from src.cache import AnswerCache
 from src.chunker import build_chunks
 from src.config import Settings
 from src.indexer import build_hybrid_index
-from src.ingest import PageRecord, clean_page_text, extract_pdf_pages, normalize_math_glyphs, parse_ncert_filename
+from src.ingest import PageRecord, clean_page_text, dedupe_faux_bold, extract_pdf_pages, normalize_math_glyphs, parse_ncert_filename
 from src.ocr_vision import DiagramCache, LocalRapidOCR, enrich_page_text
 from src.rag import MathsRAGPipeline
 from src.retriever import HybridRetriever, clean_chapter_title, normalize_math_query
@@ -87,6 +87,9 @@ def test_clean_page_text_and_query_normalization():
     glyphs = "In \uf044ABC, 3 \uf02b 2 = 5, \uf03d, \uf071, \uf0d0ABC, \uf0e6x\uf0f6"
     normed = normalize_math_glyphs(glyphs)
     assert "ΔABC" in normed and "3 + 2 = 5" in normed and "θ" in normed and "∠ABC" in normed and "(x)" in normed
+    assert dedupe_faux_bold("LetLet usus Play—Play— AdditionAddition withwith didi and mama") == "Let us Play— Addition with didi and mama"
+    assert clean_chapter_title("Chapter 4: ChapterChapter We the") == "Chapter 4: We the"
+    assert clean_chapter_title("Chapter 12: GiveGive andand TakeTake1212") == "Chapter 12: Give and Take"
 
 
 def test_cache_lru_eviction_and_ttl(tmp_path: Path):
@@ -834,3 +837,76 @@ def test_free_and_pro_tiers_and_quotas(tmp_path: Path):
     # 8. Downgrade back to Free works cleanly
     down = client.post("/api/tier/downgrade", headers=hdrs)
     assert down.status_code == 200 and down.json()["plan"] == "free"
+
+
+def test_truncation_cache_skip_and_stream_fallback(tmp_path: Path):
+    """Truncated length completions must not cache, and early-failing streams must fall back."""
+    class TruncatingOrFlakyCompleter:
+        def __init__(self) -> None:
+            self.last_finish_reason = "stop"
+            self.calls = 0
+
+        def complete(self, messages, model, temperature):
+            self.calls += 1
+            self.last_finish_reason = "length"
+            return "Truncated explanation that ran out of tokens mid sentence " * 4
+
+        def stream(self, messages, model, temperature):
+            self.calls += 1
+            if model == "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free":
+                yield "Hi"  # < 40 chars buffered before upstream failure
+                raise RuntimeError("429 Rate limit reached")
+            self.last_finish_reason = "stop"
+            yield "Fallback model succeeded cleanly with full explanation and citation [Class 10 | Triangles | Page 7]."
+
+    pdf_file = tmp_path / "jemh106.pdf"
+    pdf_file.write_bytes(b"%PDF-1.4\n%test\n")
+    pages = [
+        PageRecord(
+            doc_id="c10_p1_jemh106_pg7",
+            file_path=str(pdf_file),
+            file_name="jemh106.pdf",
+            class_num=10,
+            book_name="Mathematics (Class 10)",
+            part=1,
+            doc_type="chapter",
+            chapter_num=6,
+            chapter_title="Chapter 6: TRIANGLES",
+            page_num=7,
+            text="Theorem 6.1: Basic Proportionality Theorem states parallel line divides sides proportionally.",
+        )
+    ]
+    data_dir = tmp_path / "data"
+    index_dir = tmp_path / "index"
+    chunks = build_chunks(pages, output_dir=data_dir)
+    embedder = HashEmbedder()
+    build_hybrid_index(chunks, index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder)
+
+    settings = Settings(
+        openrouter_api_key="test-key",
+        openrouter_model="nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        openrouter_base_url="https://openrouter.ai/api/v1",
+        ncert_data_dir=tmp_path,
+        embedding_model="hash-test",
+        index_dir=index_dir,
+        processed_dir=data_dir,
+        top_k=2,
+        cache_db_path=data_dir / "cache.db",
+    )
+    completer = TruncatingOrFlakyCompleter()
+    rag = MathsRAGPipeline(
+        settings=settings,
+        retriever=HybridRetriever(index_dir=index_dir, embedding_model_name="hash-test", embedder=embedder),
+        completer=completer,
+        cache=AnswerCache(data_dir / "cache.db"),
+    )
+
+    # Sync call ending in finish_reason=='length' should NOT be persisted to cache
+    rag.ask("Basic Proportionality Theorem", class_num=10)
+    assert rag.cache.stats().entries == 0
+
+    # Stream call failing after 2 chars should buffer & fall back seamlessly to backup model and cache it
+    events = list(rag.ask_stream("Basic Proportionality Theorem", class_num=10))
+    done_evt = [e for e in events if e["event"] == "done"][-1]
+    assert done_evt["model_used"] != "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    assert rag.cache.stats().entries == 1

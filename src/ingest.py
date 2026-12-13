@@ -94,6 +94,34 @@ MATH_GLYPH_MAP = str.maketrans(
 )
 PUA_LEFTOVER_RE = re.compile(r"[\ue000-\uf8ff]")
 
+REAL_REPEATED_WORDS = {
+    "baba", "bonbon", "cancan", "chacha", "coco", "couscous", "dada", "didi",
+    "dodo", "gaga", "kaka", "lala", "mama", "murmur", "nana", "papa",
+    "pawpaw", "pompom", "soso", "tata", "tutu", "yoyo", "iiii", "abcabc",
+}
+FAUX_BOLD_TOKEN_RE = re.compile(r"(?<![A-Za-z])([A-Za-z][A-Za-z'’\-]{1,})\1(?![A-Za-z])")
+FAUX_BOLD_PUNCT_RE = re.compile(r"([A-Za-z]{2,}[,;:!?—–-])\1")
+
+
+def dedupe_faux_bold(text: str) -> str:
+    """Collapse overlapping PDF faux-bold/drop-shadow word duplications (e.g. LetLet -> Let)."""
+    if not text:
+        return ""
+    out = FAUX_BOLD_PUNCT_RE.sub(r"\1", text)
+
+    def _repl(match: re.Match[str]) -> str:
+        full = match.group(0)
+        half = match.group(1)
+        if full.lower() in REAL_REPEATED_WORDS:
+            return full
+        return half
+
+    out = FAUX_BOLD_TOKEN_RE.sub(_repl, out)
+    # Fix doubled standalone 'aa' next to spaces when paired with faux-bold text
+    out = re.sub(r"(?<=\s)aa(?=\s|$)", "a", out)
+    out = re.sub(r"——+", "—", out)
+    return out
+
 
 def normalize_math_glyphs(text: str) -> str:
     """Convert NCERT Symbol/MT-Extra private-use font glyphs into clean Unicode math symbols."""
@@ -206,6 +234,7 @@ def clean_page_text(raw_text: str) -> str:
     text = raw_text.replace("\r\n", "\n").replace("\r", "\n")
     text = text.replace("\u00a0", " ").replace("\u200b", "")
     text = normalize_math_glyphs(text)
+    text = dedupe_faux_bold(text)
 
     cleaned_lines: list[str] = []
     for line in text.split("\n"):
@@ -249,8 +278,10 @@ def extract_chapter_title(first_page_text: str, meta: PdfMetadata) -> str:
             break
 
     if candidates:
-        title = re.sub(r"\s+\d{1,4}$", "", candidates[0]).strip()
-        title = re.sub(r"(?<=[A-Za-z])\d{1,3}$", "", title).strip()
+        title = dedupe_faux_bold(candidates[0])
+        title = re.sub(r"^(?:Chapter|Unit)\s*\d*\s*[:\-]?\s*", "", title, flags=re.IGNORECASE).strip() or dedupe_faux_bold(candidates[0])
+        title = re.sub(r"\s+\d{1,4}$", "", title).strip()
+        title = re.sub(r"(?<=[A-Za-z])\d{1,4}$", "", title).strip()
         if title.isupper():
             title = title.title()
         # Avoid grabbing a full sentence

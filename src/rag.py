@@ -103,13 +103,14 @@ class OpenRouterCompleter:
         self.client = OpenAI(
             api_key=api_key,
             base_url=base_url,
-            timeout=15.0,
+            timeout=25.0,
             max_retries=0,
             default_headers={
                 "HTTP-Referer": "http://localhost:8000",
-                "X-Title": "NCERT Maths RAG",
+                "X-Title": "NCERT Multi-Subject RAG",
             },
         )
+        self.last_finish_reason: str = "stop"
 
     def complete(self, messages: list[dict[str, str]], model: str, temperature: float) -> str:
         response = self.client.chat.completions.create(
@@ -118,14 +119,16 @@ class OpenRouterCompleter:
             temperature=temperature,
             max_tokens=3200,
         )
+        self.last_finish_reason = str(response.choices[0].finish_reason or "stop")
         content = (response.choices[0].message.content or "").strip()
         if len(content) < 100:
             raise RuntimeError(
-                f"Model {model} returned empty/incomplete content (len={len(content)}, finish_reason={response.choices[0].finish_reason})."
+                f"Model {model} returned empty/incomplete content (len={len(content)}, finish_reason={self.last_finish_reason})."
             )
         return content
 
     def stream(self, messages: list[dict[str, str]], model: str, temperature: float) -> Iterator[str]:
+        self.last_finish_reason = "stop"
         response = self.client.chat.completions.create(
             model=model,
             messages=messages,
@@ -136,6 +139,8 @@ class OpenRouterCompleter:
         for chunk in response:
             if not chunk.choices:
                 continue
+            if getattr(chunk.choices[0], "finish_reason", None):
+                self.last_finish_reason = str(chunk.choices[0].finish_reason)
             delta = chunk.choices[0].delta
             piece = getattr(delta, "content", None)
             if piece:
@@ -442,7 +447,7 @@ class MathsRAGPipeline:
 
         if not chunks:
             return RAGResponse(
-                answer="No matching excerpts were found in the indexed NCERT Mathematics books for that filter.",
+                answer=f"No matching excerpts were found in the indexed {self.subject.title()} material for that filter.",
                 sources=[],
                 model_used=primary_model,
                 class_filter=class_num,
@@ -480,7 +485,8 @@ class MathsRAGPipeline:
                 raise last_err
 
         sources_dicts = [asdict(ch) for ch in chunks]
-        if can_cache and len(answer) >= 100:
+        was_truncated = getattr(self.completer, "last_finish_reason", "stop") == "length"
+        if can_cache and len(answer) >= 100 and not was_truncated:
             self.cache.set(
                 cache_key=cache_key,
                 question=question,
@@ -568,7 +574,7 @@ class MathsRAGPipeline:
         }
 
         if not chunks:
-            msg = "No matching excerpts were found in the indexed NCERT Mathematics books for that filter."
+            msg = f"No matching excerpts were found in the indexed {self.subject.title()} material for that filter."
             yield {"event": "token", "text": msg}
             yield {"event": "done", "model_used": primary_model, "tutor_mode": tutor_mode, "cached": False}
             return
@@ -590,6 +596,8 @@ class MathsRAGPipeline:
 
         for candidate in candidates:
             emitted: list[str] = []
+            buffered: list[str] = []
+            flushed_stream = False
             try:
                 if supports_stream:
                     for token in self.completer.stream(
@@ -598,29 +606,42 @@ class MathsRAGPipeline:
                         temperature=temperature,
                     ):
                         emitted.append(token)
-                        yield {"event": "token", "text": token}
+                        if not flushed_stream:
+                            buffered.append(token)
+                            if sum(len(x) for x in buffered) >= 40:
+                                flushed_stream = True
+                                yield {"event": "token", "text": "".join(buffered)}
+                                buffered.clear()
+                        else:
+                            yield {"event": "token", "text": token}
+                    if buffered:
+                        flushed_stream = True
+                        yield {"event": "token", "text": "".join(buffered)}
+                        buffered.clear()
                     full_answer = "".join(emitted).strip()
-                    if len(full_answer) < 100 and not emitted:
-                        raise RuntimeError(f"Model {candidate} returned empty stream.")
+                    if len(full_answer) < 40:
+                        raise RuntimeError(f"Model {candidate} returned empty/short stream.")
                 else:
                     full_answer = self.completer.complete(
                         messages=messages,
                         model=candidate,
                         temperature=temperature,
                     )
+                    flushed_stream = True
                     yield {"event": "token", "text": full_answer}
                 chosen_model = candidate
                 break
             except Exception as exc:
                 last_err = exc
-                # Only retry if nothing was streamed yet and error is retryable
-                if emitted or not _is_retryable_error(exc):
+                # Retry on backup models unless substantial tokens already reached client or error is fatal
+                if flushed_stream or not _is_retryable_error(exc):
                     raise
         else:
             if last_err is not None:
                 raise last_err
 
-        if can_cache and len(full_answer) >= 100:
+        was_truncated = getattr(self.completer, "last_finish_reason", "stop") == "length"
+        if can_cache and len(full_answer) >= 100 and not was_truncated:
             self.cache.set(
                 cache_key=cache_key,
                 question=question,

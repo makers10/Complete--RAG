@@ -480,18 +480,25 @@
 
   // ==================== INTERACTIVE FUNCTION GRAPH PLOTTER ====================
   function extractPlotFormula(text) {
+    const cleanCandidate = (raw) => {
+      if (!raw) return null;
+      let expr = String(raw).replace(/\$/g, "").trim();
+      expr = expr.replace(/^\\+/, "").replace(/\s+/g, " ").trim();
+      if (!expr || !/x/i.test(expr) || /[\\{}]/.test(expr)) return null;
+      return compileMathExpr(expr) ? expr : null;
+    };
     const m = text.match(/(?:y|f\s*\(\s*x\s*\))\s*=\s*([^\n,;.$]{2,40})/i);
-    if (m && m[1] && /x/i.test(m[1])) {
-      return m[1].trim();
-    }
+    const direct = cleanCandidate(m && m[1]);
+    if (direct) return direct;
+
     const lower = text.toLowerCase();
-    if (/\b(plot|graph|parabola|quadratic)\b/.test(lower)) {
+    if (/\b(?:plot|sketch)\s+(?:the\s+)?(?:graph\s+of\s+)?(?:parabola|quadratic|curve)\b/.test(lower)) {
       const expr = text.match(/([0-9]*\s*\*?\s*x\s*\^\s*2[^\n,;.?$]{0,20})/i);
-      if (expr) return expr[1].trim();
-      return "x^2 - 4";
+      const cand = cleanCandidate(expr && expr[1]);
+      return cand || "x^2 - 4";
     }
-    if (/\bsin\s*\(?x\)?/i.test(lower)) return "sin(x)";
-    if (/\bcos\s*\(?x\)?/i.test(lower)) return "cos(x)";
+    if (/\bsin\s*\(\s*x\s*\)/i.test(lower)) return "sin(x)";
+    if (/\bcos\s*\(\s*x\s*\)/i.test(lower)) return "cos(x)";
     return null;
   }
 
@@ -998,6 +1005,7 @@
   }
 
   function appendUserMessage(text, classLabel) {
+    let currentText = text;
     const div = document.createElement("div");
     div.className = "msg user";
 
@@ -1017,10 +1025,10 @@
     copyBtn.textContent = "📋 Copy";
     copyBtn.addEventListener("click", async () => {
       try {
-        await navigator.clipboard.writeText(text);
+        await navigator.clipboard.writeText(currentText);
         copyBtn.textContent = "✓ Copied";
       } catch (_) {
-        questionInput.value = text;
+        questionInput.value = currentText;
         questionInput.select();
         copyBtn.textContent = "In Box ✓";
       }
@@ -1039,14 +1047,14 @@
     researchBtn.title = "Run deep multi-chapter NCERT research on this query";
     researchBtn.textContent = "🔎 Research";
     researchBtn.addEventListener("click", () => {
-      submitQuestion(text, { tutorMode: "research", topK: 10, useCache: false });
+      submitQuestion(currentText, { tutorMode: "research", topK: 10, useCache: false });
     });
 
     actions.append(copyBtn, editBtn, researchBtn);
     head.append(meta, actions);
 
     const body = document.createElement("div");
-    body.textContent = text;
+    body.textContent = currentText;
     div.append(head, body);
 
     editBtn.addEventListener("click", () => {
@@ -1058,7 +1066,7 @@
       const editor = document.createElement("textarea");
       editor.className = "user-edit-input";
       editor.rows = 2;
-      editor.value = text;
+      editor.value = currentText;
 
       const btnRow = document.createElement("div");
       btnRow.className = "user-edit-btns";
@@ -1082,8 +1090,27 @@
       const submitEdit = () => {
         const updated = editor.value.trim();
         if (!updated) return;
+        const prevText = currentText;
+        currentText = updated;
+        body.textContent = updated;
         closeEditor();
-        submitQuestion(updated);
+        // Remove all messages after this edited turn in DOM and trim chatHistory/studySession cleanly
+        while (div.nextElementSibling) {
+          div.nextElementSibling.remove();
+        }
+        for (let i = chatHistory.length - 1; i >= 0; i--) {
+          if (chatHistory[i].role === "user" && chatHistory[i].content === prevText) {
+            chatHistory.splice(i);
+            break;
+          }
+        }
+        for (let i = studySession.length - 1; i >= 0; i--) {
+          if (studySession[i].question === prevText) {
+            studySession.splice(i);
+            break;
+          }
+        }
+        submitQuestion(updated, { skipAppendUser: true });
       };
 
       cancelBtn.addEventListener("click", closeEditor);
@@ -1122,7 +1149,9 @@
     }
 
     const classLabel = `${subj.toUpperCase()} • ${classVal ? `Class ${classVal}` : "All Classes"} • ${tutorMode === "research" ? "Deep Research" : tutorMode}`;
-    appendUserMessage(questionText, classLabel);
+    if (!overrides.skipAppendUser) {
+      appendUserMessage(questionText, classLabel);
+    }
 
     sendBtn.disabled = true;
     sendBtn.querySelector("span").textContent = tutorMode === "research" ? "Researching..." : "Solving...";
@@ -1594,7 +1623,8 @@
 
   async function uploadQuickPdf(file) {
     if (!file) return;
-    const targetSubject = subjectSelect.value === "science" ? "science" : "notes";
+    const uploadSubjects = ["science", "physics", "chemistry", "biology", "pyqs", "notes"];
+    const targetSubject = uploadSubjects.includes(subjectSelect.value) ? subjectSelect.value : "notes";
     const targetClass = classSelect.value || "10";
     if (imagePreviewBar) {
       if (imagePreviewThumb) imagePreviewThumb.classList.add("hidden");
@@ -1898,6 +1928,7 @@
       });
       listEl.appendChild(card);
     });
+    renderMathIn(listEl);
 
     function finishExam() {
       if (submitted) return;

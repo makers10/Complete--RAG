@@ -15,7 +15,7 @@ import faiss
 import numpy as np
 
 from src.indexer import SentenceTransformerEmbedder, TextEmbedder, tokenize_for_bm25
-from src.ingest import normalize_math_glyphs
+from src.ingest import dedupe_faux_bold, normalize_math_glyphs
 
 EXACT_REF_RE = re.compile(r"\b(?:exercise|theorem|example)\s+\d+(?:\.\d+)?\b", re.IGNORECASE)
 EX_SHORTHAND_RE = re.compile(r"\bex\.?\s*(\d+(?:\.\d+)?)\b", re.IGNORECASE)
@@ -92,13 +92,17 @@ def clean_chapter_title(
     part: int = 1,
     chapter_num: int | None = None,
 ) -> str:
-    """Strip printed page digits, normalize ALL-CAPS, and map Part-2 NCERT chapter numbers."""
-    cleaned = re.sub(r"\s+\d{1,4}$", "", (title or "").strip()).strip()
-    cleaned = re.sub(r"(?<=[A-Za-z])\d{1,3}$", "", cleaned).strip()
+    """Strip printed page digits, faux-bold duplicates, normalize ALL-CAPS, and map Part-2 NCERT chapters."""
+    cleaned = dedupe_faux_bold((title or "").strip())
+    cleaned = re.sub(r"\s+\d{1,4}$", "", cleaned).strip()
+    cleaned = re.sub(r"(?<=[A-Za-z])\d{1,4}$", "", cleaned).strip()
 
     if ":" in cleaned:
         prefix, rest = cleaned.split(":", 1)
-        rest = re.sub(r"(?<=[A-Za-z])\d{1,3}(?=\s|$)", "", rest.strip()).strip()
+        rest = dedupe_faux_bold(rest.strip())
+        rest = re.sub(r"^(?:Chapter)\b\s*", "", rest, flags=re.IGNORECASE).strip() or rest
+        rest = re.sub(r"(?<=[A-Za-z])\d{1,4}(?=\s|$)", "", rest).strip()
+        rest = re.sub(r"\b(\d{1,2})\1\b", r"\1", rest)
         if rest.isupper():
             rest = rest.title()
         cleaned = f"{prefix.strip()}: {rest}"

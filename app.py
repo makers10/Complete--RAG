@@ -346,8 +346,17 @@ def cache_stats() -> dict:
     return rag_obj.cache.stats().__dict__
 
 
+def _check_admin_key(request: Request) -> None:
+    import os
+
+    configured = os.getenv("ADMIN_API_KEY", "").strip()
+    if configured and request.headers.get("X-Admin-Key", "").strip() != configured:
+        raise HTTPException(status_code=403, detail="Admin API key required.")
+
+
 @app.delete("/api/cache")
-def clear_cache() -> dict:
+def clear_cache(request: Request) -> dict:
+    _check_admin_key(request)
     rag_obj = state.rag or (next(iter(state.store.rags.values()), None) if state.store else None)
     if rag_obj is None:
         raise HTTPException(status_code=503, detail="RAG pipeline not initialized.")
@@ -420,8 +429,9 @@ async def upload_documents(
 
 
 @app.post("/api/ingest-folder")
-def ingest_local_folder(req: FolderIngestRequest) -> dict:
+def ingest_local_folder(req: FolderIngestRequest, request: Request) -> dict:
     """Bulk-index a local folder of NCERT Science, Physics, Chemistry, Biology, or Board PYQ PDFs."""
+    _check_admin_key(request)
     if state.store is None:
         state.store = SubjectStore(settings=getattr(state, "settings", None) or get_settings())
     try:
@@ -760,6 +770,7 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
     history_dicts = [m.model_dump() for m in req.history] if req.history else None
 
     def event_generator():
+        has_sources = False
         try:
             for item in rag.ask_stream(
                 question=req.question,
@@ -773,7 +784,9 @@ def ask_stream(req: AskRequest, request: Request) -> StreamingResponse:
                 use_cache=req.use_cache,
                 language=req.language,
             ):
-                if item.get("event") == "done" and not item.get("cached"):
+                if item.get("event") == "sources":
+                    has_sources = bool(item.get("sources"))
+                if item.get("event") == "done" and not item.get("cached") and has_sources:
                     _get_tiers().record_usage(cid, "ask")
                 yield f"data: {json.dumps(item, ensure_ascii=False)}\n\n"
         except Exception as exc:
