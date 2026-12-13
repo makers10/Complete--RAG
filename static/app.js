@@ -704,35 +704,78 @@
   }
 
   function formatInline(line) {
-    return line
+    const mathSpans = [];
+    let safe = line.replace(/(\\\([\s\S]*?\\\)|\$[^$\n]+?\$)/g, (match) => {
+      const idx = mathSpans.length;
+      mathSpans.push(match);
+      return `@@INLINEMATH_${idx}@@`;
+    });
+    safe = safe
       .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/(^|[\s(])\*([^*\n]+?)\*(?=$|[\s.,;:!?)]|<)/g, "$1<em>$2</em>");
+    return safe.replace(/@@INLINEMATH_(\d+)@@/g, (_, idx) => mathSpans[Number(idx)] || "");
   }
 
   function formatAnswerHtml(raw) {
-    const escaped = escapeHtml(raw);
-    const lines = escaped.split(/\r?\n/);
+    let text = String(raw || "").replace(/\r\n/g, "\n");
+    // Repair mismatched display-math delimiters emitted by free LLMs (e.g. $$...\] or \[...$$)
+    text = text
+      .replace(/\$\$([\s\S]*?)\\\]/g, (_, inner) => `$$${inner}$$`)
+      .replace(/\\\[([\s\S]*?)\$\$/g, (_, inner) => `$$${inner}$$`)
+      .replace(/\\\[([\s\S]*?)\\\]/g, (_, inner) => `$$${inner}$$`);
+
+    const mathBlocks = [];
+    text = text.replace(/\$\$([\s\S]*?)\$\$/g, (_, inner) => {
+      const idx = mathBlocks.length;
+      mathBlocks.push(inner.trim());
+      return `\n@@MATHBLOCK_${idx}@@\n`;
+    });
+
+    const escaped = escapeHtml(text);
+    const lines = escaped.split(/\n/);
     const out = [];
-    let inList = false;
+    let listTag = "";
+
+    const closeList = () => {
+      if (listTag) {
+        out.push(`</${listTag}>`);
+        listTag = "";
+      }
+    };
 
     for (const line of lines) {
       const trimmed = line.trim();
       if (!trimmed) {
-        if (inList) { out.push("</ul>"); inList = false; }
+        closeList();
+        continue;
+      }
+      const blockMatch = trimmed.match(/^@@MATHBLOCK_(\d+)@@$/);
+      if (blockMatch) {
+        closeList();
+        const mathRaw = mathBlocks[Number(blockMatch[1])] || "";
+        out.push(`<div class="math-block">$$${escapeHtml(mathRaw)}$$</div>`);
         continue;
       }
       if (/^#{1,4}\s+/.test(trimmed)) {
-        if (inList) { out.push("</ul>"); inList = false; }
+        closeList();
         out.push(`<h3>${formatInline(trimmed.replace(/^#{1,4}\s+/, ""))}</h3>`);
       } else if (/^[-*]\s+/.test(trimmed)) {
-        if (!inList) { out.push("<ul>"); inList = true; }
+        if (listTag !== "ul") { closeList(); out.push("<ul>"); listTag = "ul"; }
         out.push(`<li>${formatInline(trimmed.replace(/^[-*]\s+/, ""))}</li>`);
+      } else if (/^\d+\.\s+/.test(trimmed)) {
+        if (listTag !== "ol") { closeList(); out.push("<ol>"); listTag = "ol"; }
+        out.push(`<li>${formatInline(trimmed.replace(/^\d+\.\s+/, ""))}</li>`);
       } else {
-        if (inList) { out.push("</ul>"); inList = false; }
-        out.push(`<p>${formatInline(trimmed)}</p>`);
+        closeList();
+        const withBlocks = trimmed.replace(/@@MATHBLOCK_(\d+)@@/g, (_, idx) => {
+          const mathRaw = mathBlocks[Number(idx)] || "";
+          return `<span class="math-block-inline">$$${escapeHtml(mathRaw)}$$</span>`;
+        });
+        out.push(`<p>${formatInline(withBlocks)}</p>`);
       }
     }
-    if (inList) out.push("</ul>");
+    closeList();
     return out.join("");
   }
 

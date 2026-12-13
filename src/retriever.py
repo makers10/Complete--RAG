@@ -38,6 +38,18 @@ GENERIC_MATH_WORDS = {
     "maths", "mathematics", "plot", "graph", "quiz", "mcq", "mcqs", "hint", "step",
 }
 
+FOUNDATIONAL_ARITHMETIC_TERMS = {
+    "add", "addition", "sum", "subtract", "subtraction", "multiply", "multiplication",
+    "product", "divide", "division", "quotient", "counting", "place", "number",
+}
+
+HIGHER_MATH_CONTEXT = {
+    "vector", "vectors", "matrix", "matrices", "determinant", "determinants",
+    "complex", "polynomial", "polynomials", "rational", "algebraic", "expression",
+    "expressions", "decimal", "decimals", "fraction", "fractions", "integer", "integers",
+    "modulo", "trigonometric", "calculus", "differential", "integral",
+}
+
 
 class Reranker(Protocol):
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
@@ -283,6 +295,12 @@ class HybridRetriever:
         ref_matches = [m.lower() for m in EXACT_REF_RE.findall(query)]
         mentioned_classes = {int(m) for m in CLASS_MENTION_RE.findall(query) if 1 <= int(m) <= 12}
         wants_appendix = any(w in query.lower() for w in ("appendix", "modelling", "proofs in mathematics"))
+        is_foundational_arith = (
+            class_num is None
+            and not mentioned_classes
+            and any(t in FOUNDATIONAL_ARITHMETIC_TERMS for t in topic_tokens)
+            and not any(t in HIGHER_MATH_CONTEXT for t in raw_tokens)
+        )
         rrf_k = 60.0
 
         scored: list[tuple[int, float, int]] = []
@@ -321,6 +339,13 @@ class HybridRetriever:
 
             if class_num is None and mentioned_classes and meta["class_num"] in mentioned_classes:
                 score += 0.012
+
+            if is_foundational_arith:
+                c_num = meta.get("class_num", 0)
+                if 1 <= c_num <= 6:
+                    score += 0.012
+                elif c_num >= 11:
+                    score *= 0.72
 
             if meta.get("doc_type") == "appendix" and not wants_appendix:
                 score *= 0.72

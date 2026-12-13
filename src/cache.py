@@ -78,7 +78,7 @@ class AnswerCache:
     ) -> str:
         normalized = " ".join(question.lower().split())
         payload = json.dumps(
-            [subject, language, normalized, class_num, class_mode, tutor_mode, include_answers, model],
+            ["v3", subject, language, normalized, class_num, class_mode, tutor_mode, include_answers, model],
             sort_keys=True,
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()

@@ -22,11 +22,11 @@ STOPWORDS = {
 
 TUTOR_MODE_INSTRUCTIONS = {
     "simple": (
-        "Structure your response so any student can understand it easily:\n"
-        "1. **Easy Intuition:** Start with 2-3 plain-English sentences explaining why it works.\n"
-        "2. **NCERT Statement & Formula:** Give the exact statement and formula in LaTeX (`$...$`, `$$...$$`).\n"
-        "3. **Step-by-Step Worked Example:** Walk through a clear example.\n"
-        "4. **Citations:** Cite `[Class X | Chapter Title | Page Y]`."
+        "Structure your response like a clear, warm Indian NCERT teacher writing for a real student:\n"
+        "1. **Easy Intuition:** Start with 2–3 crystal-clear everyday sentences (e.g., apples, marbles, books, steps on a number line, or ₹) explaining what the concept means and why it works.\n"
+        "2. **Core Idea & NCERT Rule / Formula:** Explain the rule or definition in plain language first, and write symbolic LaTeX formulas (`$...$`, `$$...$$`) ONLY when they are mathematically accurate and genuinely helpful (never write tautologies like $a+b=a+b$ or forced algebraic symbols for basic arithmetic).\n"
+        "3. **Step-by-Step Worked Example:** Walk through one concrete, easy-to-follow example with verified arithmetic.\n"
+        "4. **Citations:** Cite only the `[Class X | Chapter Title | Page Y]` excerpts you actually used."
     ),
     "step_by_step": (
         "Act as a patient step-by-step problem solver:\n"
@@ -67,12 +67,16 @@ LANGUAGE_INSTRUCTIONS = {
     ),
 }
 
-BASE_SYSTEM_PROMPT = """You are a friendly, expert NCERT & Study Tutor for Classes 1 to 12.
-Answer the student's question strictly using the provided textbook/notes excerpts and prior conversation context.
+BASE_SYSTEM_PROMPT = """You are a friendly, expert NCERT & Study Tutor for Classes 1 to 12 in India.
+Answer the student's question accurately using the provided textbook/notes excerpts and prior conversation context.
 
 Rules:
-- Ground definitions, statements, formulas, and examples in the provided excerpts.
-- Format all math/science formulas cleanly using LaTeX: inline math with $...$ and display equations with $$...$$.
+- Ground definitions, statements, formulas, and examples in the provided excerpts, and ensure EVERY mathematical statement and calculation is 100% mathematically true.
+- Never write tautologies (like $a + b = a + b$), never invent fake rule labels (like "see rule c, d, e") unless directly quoted, and never write broken sign formulas (when signs differ, subtract the smaller magnitude from the larger magnitude and keep the sign of the number with the larger magnitude).
+- Use natural everyday Indian NCERT examples (marbles, apples, books, floor steps, ₹) rather than foreign currency.
+- Match the student's grade level using simple school notation (avoid university/advanced symbols like `\\operatorname{sgn}` for basic topics).
+- If a student asks a broad foundational topic (like "Addition" or "Subtraction") with no class filter, explain the basic whole-number meaning first before briefly noting how higher classes extend it (e.g. integers) if present in the excerpts.
+- Use ONLY paired LaTeX delimiters: `$...$` for inline math and `$$...$$` on its own line for display math. NEVER use `\\[...\\]` or mix `$$` with `\\]`.
 - If a topic belongs to a different class than the student's filter (shown in the excerpts), politely note which class covers it and still explain it in full.
 - Only say something is missing if none of the provided excerpts cover the topic."""
 
@@ -112,7 +116,7 @@ class OpenRouterCompleter:
             model=model,
             messages=messages,
             temperature=temperature,
-            max_tokens=1600,
+            max_tokens=3200,
         )
         content = (response.choices[0].message.content or "").strip()
         if len(content) < 100:
@@ -126,7 +130,7 @@ class OpenRouterCompleter:
             model=model,
             messages=messages,
             temperature=temperature,
-            max_tokens=1600,
+            max_tokens=3200,
             stream=True,
         )
         for chunk in response:
@@ -366,13 +370,13 @@ class MathsRAGPipeline:
         if norm_q in prior_users:
             return False
         if re.search(
-            r"\b(step|above|that|this|it|previous|more|again|simpler|easier|another|why|elaborate|shorten)\b",
+            r"\b(step|above|that|this|it|they|them|those|these|previous|more|again|simpler|easier|another|why|how|elaborate|shorten|continue|next|verify)\b",
             norm_q,
         ):
             return True
-        if re.match(r"^(and|but|so|also|then|what about)\b", norm_q):
+        if re.match(r"^(and|but|so|also|then|what about|can you|please|explain it)\b", norm_q):
             return True
-        return len(norm_q.split()) <= 2
+        return norm_q in {"why?", "how?", "more?", "again?", "example?", "proof?"}
 
     def _search_query_with_history(self, question: str, history: list[dict[str, str]] | None) -> str:
         """Augment true follow-up questions with the last user topic for accurate retrieval."""

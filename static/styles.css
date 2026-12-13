@@ -1374,6 +1374,15 @@ html, body {
   margin-bottom: 8px;
 }
 
+.answer-body .math-block {
+  margin: 10px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(9, 9, 11, 0.55);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  overflow-x: auto;
+}
+
 .answer-body ul,
 .answer-body ol {
   margin: 6px 0 10px 20px;
