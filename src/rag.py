@@ -351,11 +351,34 @@ class MathsRAGPipeline:
         messages.append({"role": "user", "content": user_message})
         return messages
 
+    @staticmethod
+    def _is_followup_question(question: str, history: list[dict[str, str]] | None) -> bool:
+        """Detect whether a question actually depends on prior conversation turns."""
+        if not history:
+            return False
+        norm_q = " ".join(question.lower().split())
+        prior_users = {
+            " ".join(str(m.get("content") or "").lower().split())
+            for m in history
+            if m.get("role") == "user"
+        }
+        # Exact repeat of a prior query should behave deterministically & use cache
+        if norm_q in prior_users:
+            return False
+        if re.search(
+            r"\b(step|above|that|this|it|previous|more|again|simpler|easier|another|why|elaborate|shorten)\b",
+            norm_q,
+        ):
+            return True
+        if re.match(r"^(and|but|so|also|then|what about)\b", norm_q):
+            return True
+        return len(norm_q.split()) <= 2
+
     def _search_query_with_history(self, question: str, history: list[dict[str, str]] | None) -> str:
-        """Augment short follow-up questions with the last user topic for accurate retrieval."""
-        if not history or len(question.split()) >= 7:
+        """Augment true follow-up questions with the last user topic for accurate retrieval."""
+        if not self._is_followup_question(question, history):
             return question
-        last_user = next((m.get("content", "") for m in reversed(history) if m.get("role") == "user"), "")
+        last_user = next((m.get("content", "") for m in reversed(history or []) if m.get("role") == "user"), "")
         if not last_user:
             return question
         return f"{last_user} {question}".strip()
@@ -368,7 +391,7 @@ class MathsRAGPipeline:
         top_k: int | None = None,
         model: str | None = None,
         include_answers: bool = True,
-        temperature: float = 0.2,
+        temperature: float = 0.0,
         tutor_mode: str = "simple",
         history: list[dict[str, str]] | None = None,
         use_cache: bool = True,
@@ -377,7 +400,9 @@ class MathsRAGPipeline:
         k = top_k or self.settings.top_k
         candidates = self._candidate_models(model)
         primary_model = candidates[0]
-        can_cache = use_cache and not history
+        is_followup = self._is_followup_question(question, history)
+        can_cache = use_cache and not is_followup
+        effective_history = history if is_followup else None
 
         cache_key = ""
         if can_cache:
@@ -402,7 +427,7 @@ class MathsRAGPipeline:
                     cached=True,
                 )
 
-        retrieval_query = self._search_query_with_history(question, history)
+        retrieval_query = self._search_query_with_history(question, effective_history)
         chunks, cross_class_note = self._retrieve_with_fallback(
             question=retrieval_query,
             class_num=class_num,
@@ -426,7 +451,7 @@ class MathsRAGPipeline:
             class_num=class_num,
             cross_class_note=cross_class_note,
             tutor_mode=tutor_mode,
-            history=history,
+            history=effective_history,
             language=language,
         )
 
@@ -479,7 +504,7 @@ class MathsRAGPipeline:
         top_k: int | None = None,
         model: str | None = None,
         include_answers: bool = True,
-        temperature: float = 0.2,
+        temperature: float = 0.0,
         tutor_mode: str = "simple",
         history: list[dict[str, str]] | None = None,
         use_cache: bool = True,
@@ -489,7 +514,9 @@ class MathsRAGPipeline:
         k = top_k or self.settings.top_k
         candidates = self._candidate_models(model)
         primary_model = candidates[0]
-        can_cache = use_cache and not history
+        is_followup = self._is_followup_question(question, history)
+        can_cache = use_cache and not is_followup
+        effective_history = history if is_followup else None
 
         cache_key = ""
         if can_cache:
@@ -520,7 +547,7 @@ class MathsRAGPipeline:
                 }
                 return
 
-        retrieval_query = self._search_query_with_history(question, history)
+        retrieval_query = self._search_query_with_history(question, effective_history)
         chunks, cross_class_note = self._retrieve_with_fallback(
             question=retrieval_query,
             class_num=class_num,
@@ -548,7 +575,7 @@ class MathsRAGPipeline:
             class_num=class_num,
             cross_class_note=cross_class_note,
             tutor_mode=tutor_mode,
-            history=history,
+            history=effective_history,
             language=language,
         )
 

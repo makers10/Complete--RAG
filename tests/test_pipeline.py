@@ -187,7 +187,16 @@ def test_stitching_rag_cache_streaming_and_api(tmp_path: Path):
     res2 = rag.ask("Basic Proportionality Theorem", class_num=10, tutor_mode="hint")
     assert res2.cached and completer.calls == 1
 
-    # Multi-turn follow-up bypasses single-turn cache
+    # Repeating identical standalone query even when chatHistory is present STILL returns cached answer
+    res_repeat = rag.ask(
+        "Basic Proportionality Theorem",
+        class_num=10,
+        tutor_mode="hint",
+        history=[{"role": "user", "content": "Basic Proportionality Theorem"}, {"role": "assistant", "content": res1.answer}],
+    )
+    assert res_repeat.cached and res_repeat.answer == res1.answer
+
+    # True multi-turn follow-up bypasses single-turn cache
     res3 = rag.ask(
         "Give a simpler step",
         class_num=10,
